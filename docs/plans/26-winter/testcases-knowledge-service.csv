@@ -1,0 +1,240 @@
+Milestone,Case Name,Case ID,Module,Component Deps,Requirement Link,Case Type,Priority,Precondition,Steps,Expected Result,Automatable,Automated Test,Dev Owner,Test Owner,Notes
+26-winter,Create a document knowledge base and read it back,[FIT-knowledge-service-kb-001],knowledge-service,postgresql;opensearch,https://github.com/project-openan/integration-test/issues/21,Functional Test,P0,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session available; at least one Embedding model registered and reachable,"1. POST /api/knowledge-service/v1/knowledge-bases?type=document with body {name: ""FIT-kb-001-<rand>"", description, props: {embeddingModel: <registered>}}
+2. GET /api/knowledge-service/v1/knowledge-bases/{id}
+3. GET /api/knowledge-service/v1/knowledge-bases/{id}/directories","1. 201 with a Location header and a 16-hex kbase id
+2. 200 and name/type echo the request, status 0, currentFileCount 0, fileCountLimit 5000
+3. 200 and exactly one default directory is returned",Yes,knowledge-service/tests/test_knowledge_base.py::test_create_document_knowledge_base,,sunyi,"SCN-knowledge-service-001 | Default directory title is 默认文件夹 only when the language-option header is exactly zh-CN, otherwise Default; teardown deletes the KB"
+26-winter,Update a knowledge base and read it back,[FIT-knowledge-service-kb-002],knowledge-service,postgresql;opensearch,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; an empty knowledge base created by this case,"1. PATCH /api/knowledge-service/v1/knowledge-bases/{id} with body {name: ""FIT-kb-002-<rand>-renamed"", description: ""updated by FIT""}
+2. GET /api/knowledge-service/v1/knowledge-bases/{id}
+3. GET /api/knowledge-service/v1/knowledge-bases?keyword=FIT-kb-002-<rand>-renamed","1. 204 with an empty body; the new values are confirmed by the read-back in step 2
+2. 200, name and description equal what step 1 sent, id/type/status unchanged
+3. 200 and the renamed knowledge base is the only row returned",Yes,knowledge-service/tests/test_knowledge_base.py::test_update_knowledge_base_and_read_back,,sunyi,SCN-knowledge-service-001 | PATCH touches metadata only: stored documents and the index name must stay unchanged
+26-winter,Page through the knowledge base list and read the stats,[FIT-knowledge-service-kb-003],knowledge-service,postgresql,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; at least three knowledge bases exist in the deployment,"1. GET /api/knowledge-service/v1/knowledge-bases?page=1&size=5
+2. GET /api/knowledge-service/v1/knowledge-bases/stats
+3. GET /api/knowledge-service/v1/knowledge-bases/stats?categories=1","1. 200 with at most 5 rows and a total that is greater than or equal to the page size
+2. 200 with per-category counts whose sum equals the total returned by step 1
+3. 200 and only the document category is counted",Yes,knowledge-service/tests/test_knowledge_base.py::test_knowledge_base_list_paging_and_stats,,sunyi,"SCN-knowledge-service-001 | /knowledge-bases/stats must be routed before /knowledge-bases/{kbase_id}, otherwise the literal path is parsed as an id"
+26-winter,Delete an empty knowledge base,[FIT-knowledge-service-kb-004],knowledge-service,postgresql,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; an empty knowledge base created by this case,"1. DELETE /api/knowledge-service/v1/knowledge-bases/{id}
+2. GET /api/knowledge-service/v1/knowledge-bases/{id}
+3. GET /api/knowledge-service/v1/knowledge-bases?keyword=FIT-kb-004-<rand>","1. 204 with an empty body
+2. A 4xx response in application/problem+json with a code that names the missing knowledge base
+3. 200 with an empty row list",Yes,knowledge-service/tests/test_knowledge_base.py::test_delete_empty_knowledge_base,,sunyi,"SCN-knowledge-service-001 | Deletion is refused with 0005 for a non-empty base, so the case creates its own empty base"
+26-winter,Delete a directory and keep its documents under the default folder,[FIT-knowledge-service-dir-001],knowledge-service,postgresql;opensearch,https://github.com/project-openan/integration-test/issues/21,Functional Test,P0,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session available; at least one Embedding model registered and reachable; one knowledge base created by the case,"1. POST /api/knowledge-service/v1/knowledge-bases/{id}/directories with body {title: ""FIT-dir-001""}
+2. POST /api/knowledge-service/v1/knowledge-bases/{id}/documents uploading fixtures/plain.txt with metadata parentId set to the new directory
+3. DELETE /api/knowledge-service/v1/knowledge-bases/{id}/directories/{dirId}
+4. GET /api/knowledge-service/v1/knowledge-bases/{id}/documents","1. 201 with a Location header and a directory id
+2. 200 and the document is listed under the new directory
+3. 204
+4. 200 and the document is still listed, now under the default folder (delete never cascades content)",Yes,knowledge-service/tests/test_directories.py::test_delete_directory_keeps_documents,,sunyi,SCN-knowledge-service-005 | Guards the non-recursive delete contract; teardown deletes the document and the KB
+26-winter,Create nested directories and rename one,[FIT-knowledge-service-dir-002],knowledge-service,postgresql,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; an empty knowledge base created by this case,"1. POST /api/knowledge-service/v1/knowledge-bases/{id}/directories with {title: ""FIT-dir-002-parent""}
+2. POST /api/knowledge-service/v1/knowledge-bases/{id}/directories with {title: ""FIT-dir-002-child"", parentId: <id from step 1>}
+3. PATCH /api/knowledge-service/v1/knowledge-bases/{id}/directories/{child} with {title: ""FIT-dir-002-child-renamed""}
+4. GET /api/knowledge-service/v1/knowledge-bases/{id}/directories?parentId=<parent id>","1. 201 with a Location header and a directory id
+2. 201 and the child id differs from the parent id
+3. 200 and the returned title is the renamed one
+4. 200 and the list holds exactly one child whose title is the renamed one",Yes,knowledge-service/tests/test_directories.py::test_nested_directories_and_rename,,sunyi,SCN-knowledge-service-005 | parentId and parentPath must stay consistent across the two levels
+26-winter,Move an ingested document to another directory,[FIT-knowledge-service-dir-003],knowledge-service,postgresql;opensearch,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,"Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; a knowledge base with one ingested Markdown document, created by this case","1. POST /api/knowledge-service/v1/knowledge-bases/{id}/directories with {title: ""FIT-dir-003-target""}
+2. PATCH /api/knowledge-service/v1/knowledge-bases/{id}/documents with {ids: [<document id>], parentId: <target directory id>}
+3. GET /api/knowledge-service/v1/knowledge-bases/{id}/documents?keyword=<document name>
+4. GET /api/knowledge-service/v1/knowledge-bases/{id}/documents/{document_id}/content","1. 201 with a directory id
+2. 200 and the body is {moved: 1}
+3. 200 and the row reports the target directory as its parent with a parentPath consistent with the tree
+4. 200 and the streamed bytes equal the uploaded file",Yes,knowledge-service/tests/test_directories.py::test_move_document_between_directories,,sunyi,"SCN-knowledge-service-005 | A move rewrites parent_id/parentPath only: chunks, relations and the file on disk must stay untouched"
+26-winter,Ingest a Markdown document end to end,[FIT-knowledge-service-doc-001],knowledge-service,postgresql;opensearch;web;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P0,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session available; at least one Embedding model registered and reachable,"1. POST /api/knowledge-service/v1/knowledge-bases/{id}/documents as multipart with files=fixtures/sentinel.md
+2. Poll GET /api/knowledge-service/v1/knowledge-bases/{id}/documents until the document status leaves 0, up to KS_POLL_TIMEOUT_S
+3. GET /api/knowledge-service/v1/knowledge-bases/{id}/documents/{docId}/chunks?page=1&size=10
+4. GET /api/knowledge-service/v1/knowledge-bases/{id}/documents/{docId}/content
+5. Compare the SHA-256 of the downloaded body with the local digest of fixtures/sentinel.md","1. 200 and the body maps the file name to its document id; the listing then shows the document with status 0
+2. status becomes 1 with a chunkCount greater than 0 and an empty failReason
+3. 200 and at least one chunk text contains the sentinel sentence 测试环境的归档周期为 30 天
+4. 200 with an application/octet-stream body whose Content-Length equals the byte length
+5. The digests are equal (the stored original is not re-encoded)",Yes,knowledge-service/tests/test_documents.py::test_ingest_markdown_end_to_end,,sunyi,"SCN-knowledge-service-001 | Markdown path as one complete unit: upload, ingest, slice and download verified in a single run; bounded polling, no sleep; teardown deletes the document and the KB"
+26-winter,Ingest a DOCX with a merged-cell table,[FIT-knowledge-service-doc-002],knowledge-service,postgresql;opensearch;web;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P0,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session available; at least one Embedding model registered and reachable,"1. POST /api/knowledge-service/v1/knowledge-bases/{id}/documents as multipart with files=fixtures/report.docx
+2. Poll GET /api/knowledge-service/v1/knowledge-bases/{id}/documents until the status is 1 or 2, up to KS_POLL_TIMEOUT_S
+3. GET /api/knowledge-service/v1/knowledge-bases/{id}/documents/{docId}/chunks?page=1&size=10 and concatenate the first page
+4. GET the same endpoint with page=7&size=10
+5. GET /api/knowledge-service/v1/knowledge-bases/{id}/documents/{docId}/content and compare its SHA-256 with the local digest","1. 200 and a document id is returned
+2. status becomes 1
+3. 200 with 10 items, total 64, and the concatenated text contains the table cell value defined in the fixture
+4. 200 with 4 items and the same total (stable order, no overlap with the first page)
+5. 200 and the digests are equal",Yes,knowledge-service/tests/test_documents.py::test_ingest_docx_with_merged_cells,,sunyi,"SCN-knowledge-service-001 | Real-world DOCX as one unit: merged-cell table, 64-chunk pagination and byte-identical download in a single run; teardown deletes the document"
+26-winter,"Ingest the remaining supported formats (txt, html, csv, xlsx, pptx, pdf)",[FIT-knowledge-service-doc-003],knowledge-service,postgresql;opensearch;web;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; at least one Embedding model registered and reachable; an empty knowledge base created by this case,"1. Upload fixtures/plain.txt to POST /api/knowledge-service/v1/knowledge-bases/{id}/documents and poll GET .../documents until status is 1, bounded by KS_POLL_TIMEOUT_S
+2. Upload fixtures/page.html the same way
+3. Upload fixtures/table.csv the same way
+4. Upload fixtures/table.xlsx the same way
+5. Upload fixtures/slides.pptx the same way
+6. Upload fixtures/manual.pdf the same way
+7. GET /api/knowledge-service/v1/knowledge-bases/{id}/documents and read status and chunkCount for all six","1. 200, then status 1 with a chunkCount greater than 0 and an empty failReason
+2. 200, then status 1 with a chunkCount greater than 0
+3. 200, then status 1 with a chunkCount greater than 0
+4. 200, then status 1 with a chunkCount greater than 0
+5. 200, then status 1 with a chunkCount greater than 0
+6. 200, then status 1 with a chunkCount greater than 0
+7. All six documents report status 1 and the total chunkCount equals the sum of the per-format counts",Yes,knowledge-service/tests/test_formats.py::test_ingest_the_remaining_formats,,sunyi,"SCN-knowledge-service-007 | Automation ingests the six remaining formats into one knowledge base and asserts status 1, chunks and download."
+26-winter,Page through the chunks of one document,[FIT-knowledge-service-doc-004],knowledge-service,postgresql;opensearch,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,"Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; a knowledge base with one ingested Markdown document, created by this case","1. GET /api/knowledge-service/v1/knowledge-bases/{id}/documents/{document_id}/chunks?page=1&size=5
+2. GET /api/knowledge-service/v1/knowledge-bases/{id}/documents/{document_id}/chunks?page=2&size=5
+3. GET /api/knowledge-service/v1/knowledge-bases/{id}/documents/{document_id}/chunks?page=1&size=1000&order=asc","1. 200 with at most 5 chunks, a total greater than 0 and a non-empty text in every row
+2. 200 and no chunk id repeats one from step 1
+3. 200 and the chunk ids are in ascending order with no duplicates",Yes,knowledge-service/tests/test_documents.py::test_chunk_pagination_of_one_document,,sunyi,SCN-knowledge-service-001 | Pagination window plus the order=asc flag; the default order is descending
+26-winter,Search chunks by keyword across a knowledge base,[FIT-knowledge-service-doc-005],knowledge-service,postgresql;opensearch,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,"Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; a knowledge base with one ingested sentinel document, created by this case","1. GET /api/knowledge-service/v1/knowledge-bases/{id}/chunks?keyword=%E5%BD%92%E6%A1%A3&page=1&size=20
+2. GET /api/knowledge-service/v1/knowledge-bases/{id}/chunks?keyword=%E5%BD%92%E6%A1%A3&page=2&size=5
+3. GET /api/knowledge-service/v1/knowledge-bases/{id}/chunks?page=1&size=20","1. 200 and every returned chunk text contains the keyword
+2. 200 and the page holds at most 5 rows with no id repeated from step 1
+3. 200 and the page contains the chunks that the keyword search returned in step 1",Yes,knowledge-service/tests/test_documents.py::test_keyword_search_over_chunks,,sunyi,SCN-knowledge-service-001 | Keyword search must agree with the unfiltered listing for the same knowledge base
+26-winter,Define a graph ontology and read it back,[FIT-knowledge-service-graph-001],knowledge-service,postgresql;opensearch,https://github.com/project-openan/integration-test/issues/21,Functional Test,P0,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session available; at least one Embedding model registered and reachable,"1. POST /api/knowledge-service/v1/graph-schemas with a two-entity, one-edge ontology
+2. GET /api/knowledge-service/v1/graph-schemas and find the new schema id
+3. GET /api/knowledge-service/v1/graph-schemas/{schema_id}
+4. PATCH /api/knowledge-service/v1/graph-schemas/{schema_id} adding one entity and one edge
+5. DELETE /api/knowledge-service/v1/graph-schemas/{schema_id}, then GET the schema again and the list","1. 201 and schema_name echoes the request
+2. 200 and the new id is listed
+3. 200 with entities and edges exactly as submitted, including the primary-key flag
+4. 200 and the reloaded ontology holds three entities and two edges
+5. 200/204, the schema disappears from the list and a direct read is no longer served",Yes,knowledge-service/tests/test_graph.py::test_ontology_lifecycle,,sunyi,"SCN-knowledge-service-004 | Automation covers the ontology half end to end (create, read, extend, delete); the graph knowledge base is created by the extraction case graph-002."
+26-winter,Submit a graph extraction against a bound ontology,[FIT-knowledge-service-graph-002],knowledge-service,postgresql;opensearch;graph-extract-operator;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P0,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session available; at least one Embedding model registered and reachable; a graph KB with one ingested document and a bound ontology schema,"1. POST /api/knowledge-service/v1/graph-extractions for the graph KB and its document
+2. Poll GET /api/knowledge-service/v1/knowledge-bases/{id}/graph until status is outside the building set (1/2/3/4), up to KS_POLL_TIMEOUT_S
+3. If the terminal status is a success code, POST /api/knowledge-service/v1/knowledge-bases/{id}/graph/query with a fixture entity name","1. 202 and a task identifier is returned
+2. status leaves the building set: either a success code (5) or a failure code (101/103/104) with a non-empty failReason
+3. On success, 200 and at least one entity or relation is returned; on failure this step asserts failReason only",Yes,knowledge-service/tests/test_graph.py::test_extraction_produces_a_graph_or_a_reason,,sunyi,"SCN-knowledge-service-004 | Contract case: 202 on submit, then the base settles on a graph or on a stated failure; this deployment ends at status 103 (operator failure), which the case records instead of failing; teardown deletes the graph base and the ontology"
+26-winter,Query the graph and edit one entity,[FIT-knowledge-service-graph-003],knowledge-service,postgresql;opensearch,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,"Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; a graph knowledge base whose extraction has finished, created by this case","1. POST /api/knowledge-service/v1/knowledge-bases/{id}/graph/query with the entity name read from the extraction output
+2. PATCH /api/knowledge-service/v1/knowledge-bases/{id}/graph/entities/{entity_id} with the entity body from step 1, name changed
+3. POST /api/knowledge-service/v1/knowledge-bases/{id}/graph/query with the changed name","1. 200 with at least one entity and its edges
+2. 200 and the response echoes the changed name
+3. 200 and the query returns the entity under its new name",Yes,knowledge-service/tests/test_graph.py::test_query_the_graph_and_edit_one_entity,,sunyi,"SCN-knowledge-service-004 | Acts only on a graph the run owns end to end: keyword query, entity create, patch, delete; skips when the extraction of its own base does not succeed"
+26-winter,Export a graph and import it into a new graph knowledge base,[FIT-knowledge-service-graph-004],knowledge-service,postgresql;opensearch,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,"Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; a graph knowledge base whose extraction has finished, created by this case","1. GET /api/knowledge-service/v1/knowledge-bases/{id}/graph/export and keep the returned bundle
+2. POST /api/knowledge-service/v1/graph-imports as multipart with file = the bundle from step 1
+3. Poll GET /api/knowledge-service/v1/knowledge-bases/{new_id}/graph until the import reaches a terminal state, bounded by KS_POLL_TIMEOUT_S
+4. POST /api/knowledge-service/v1/knowledge-bases/{source_id}/graph/query and POST /api/knowledge-service/v1/knowledge-bases/{new_id}/graph/query with the same entity name","1. 200 and the response is a non-empty downloadable bundle
+2. 202 with a Location header naming the created graph knowledge base
+3. The imported graph knowledge base reaches the usable state
+4. Both queries return the same entity count and the same edge count",Yes,knowledge-service/tests/test_graph.py::test_export_a_graph_and_import_it_again,,sunyi,"SCN-knowledge-service-004 | Round trip on a graph the run owns: the exported bundle re-imports as a new graph base, which is then deleted; skips when the extraction of its own base does not succeed"
+26-winter,Create a retrieval workflow and pass precheck,[FIT-knowledge-service-flow-001],knowledge-service,postgresql;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P0,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session available,"1. POST /api/knowledge-service/v1/workflows with body {name: ""FIT-flow-001-<rand>""}
+2. GET /api/knowledge-service/v1/workflows/{workflowId}/flow
+3. PUT /api/knowledge-service/v1/workflows/{workflowId}/flow binding the case-owned knowledge base and the registered embedding model
+4. GET /api/knowledge-service/v1/workflows/{workflowId}/flow
+5. POST /api/knowledge-service/v1/workflows/{workflowId}/validate","1. 201 with a Location header and a workflow id
+2. 200 and the canvas contains the query, retriever, preretriever, postretriever and responsesynthesizer sections
+3. 200
+4. 200 and the returned node set equals what was written in step 3
+5. 200 with a precheck payload that carries no blocking error",Yes,knowledge-service/tests/test_workflow.py::test_create_precheck_and_rename,,sunyi,SCN-knowledge-service-002 | Canvas is seeded by the Sequential template; precheck runs on the seeded canvas.
+26-winter,"Publish a workflow, use it in chat, then unpublish",[FIT-knowledge-service-flow-002],knowledge-service,postgresql;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P0,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session available; a validated workflow bound to a knowledge base with one document,"1. POST /api/knowledge-service/v1/workflows/{workflowId}/publication
+2. GET /api/knowledge-service/v1/workflows/{workflowId}/publication
+3. DELETE /api/knowledge-service/v1/workflows/{workflowId}/publication
+4. GET /api/knowledge-service/v1/workflows/{workflowId}/publication","1. 201 with a Location header
+2. 200 and the publication state reports published
+3. 204
+4. 200 and the publication state reports unpublished",Yes,knowledge-service/tests/test_workflow.py::test_publish_and_withdraw,,sunyi,SCN-knowledge-service-002 | Withdrawing keeps the released snapshot as history and clears publishType; the question is answered by chat-001/002 through an already published workflow.
+26-winter,Save the canvas draft and read it back unchanged,[FIT-knowledge-service-flow-003],knowledge-service,postgresql,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; a workflow created by this case with the default canvas,"1. GET /api/knowledge-service/v1/workflows/{id}/flow
+2. PUT /api/knowledge-service/v1/workflows/{id}/flow with the canvas from step 1 and the RETRIEVER node parameter top_k set to 5
+3. GET /api/knowledge-service/v1/workflows/{id}/flow
+4. GET /api/knowledge-service/v1/workflows/{id}/publication","1. 200 with the four default nodes and a non-empty edge list
+2. 200 and the canvas is accepted as sent
+3. 200, the RETRIEVER node reports top_k 5 and every other node parameter equals step 1
+4. 200 and the published version is unchanged by the draft save",Yes,knowledge-service/tests/test_workflow.py::test_save_canvas_round_trips,,sunyi,SCN-knowledge-service-002 | Draft and published versions must diverge: saving a draft must not touch the served flow
+26-winter,List workflows and export one,[FIT-knowledge-service-flow-004],knowledge-service,postgresql,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; a workflow created by this case,"1. GET /api/knowledge-service/v1/workflows?page=1&size=10
+2. GET /api/knowledge-service/v1/workflows/{id}/export
+3. GET /api/knowledge-service/v1/workflows/knowledge-bases","1. 200 with at most 10 rows and the workflow created by this case among them
+2. 200 and the body is a JSON asset that carries the flow canvas
+3. 200 and every knowledge base referenced by the canvas is listed with its status",Yes,knowledge-service/tests/test_workflow.py::test_list_and_export,,sunyi,"SCN-knowledge-service-002 | Export is the asset a user takes away, so it must contain the canvas, not just metadata"
+26-winter,Ask a question over SSE,[FIT-knowledge-service-chat-001],knowledge-service,postgresql;opensearch;web;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P0,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session available; at least one Embedding model registered and reachable; a published retrieval workflow exists,"1. POST /api/knowledge-service/v1/query with {question: ""归档周期是多久？"", conversation_id: <new uuid>, workflow_id: <published>, stream: true} and Accept: text/event-stream through the web port
+2. Read the stream until the done event or timeout
+3. Collect the event names in arrival order
+4. Parse the payload of the retrieval frame
+5. Compare the evidence document names with the fixture names","1. 200 with Content-Type text/event-stream and no proxy buffering delay on the first frame
+2. The stream terminates with a done frame carrying finish_reason stop
+3. Names start with retrieval, contain at least one token, and end with done (no error frame)
+4. The payload contains a non-empty evidence list with document name, chunk text and score
+5. At least one evidence entry names fixtures/sentinel.md and its chunk text contains the sentinel sentence",Yes,knowledge-service/tests/test_chat.py::test_streamed_answer,,sunyi,SCN-knowledge-service-003 | Runs against an already published workflow in the environment; nothing is published or edited.
+26-winter,Ask a question without streaming,[FIT-knowledge-service-chat-002],knowledge-service,postgresql;opensearch;web;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P0,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session available; at least one Embedding model registered and reachable; a published retrieval workflow exists,"1. POST /api/knowledge-service/v1/query with {question, conversation_id, workflow_id} and no stream flag
+2. Inspect the response headers and body shape","1. 200 with Content-Type application/json
+2. The body is an object with non-empty answer text, a citation/retrieval structure and the same conversation_id",Yes,knowledge-service/tests/test_chat.py::test_buffered_answer_with_retrieval_evidence,,sunyi,"SCN-knowledge-service-003 | Question kept to one word: the buffered path sits behind the bundled nginx, whose 60 s read timeout turns a long generation into a 504."
+26-winter,Read the trace of one question,[FIT-knowledge-service-chat-003],knowledge-service,postgresql;web,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; a published workflow created by this case,"1. POST /api/knowledge-service/v1/query with {question, conversation_id, stream: false}
+2. GET /api/knowledge-service/v1/query-traces?workflowId=<id>&page=1&size=10
+3. GET /api/knowledge-service/v1/query-traces/{trace_row_id} from step 2
+4. GET /api/knowledge-service/v1/query-traces/stats?workflowId=<id>","1. 200 with a non-empty answer
+2. 200 and the newest row belongs to the conversation of step 1
+3. 200 and the trace records the same question and the same answer as step 1
+4. 200 with a query count of at least 1 and a latency value",Yes,knowledge-service/tests/test_chat.py::test_query_trace_recorded_for_the_conversation,,sunyi,"SCN-knowledge-service-003 | Trace is the evidence users trust after the fact; it must contain the question, the answer and the evidence, not just timings"
+26-winter,Register a model with an API key and read it back,[FIT-knowledge-service-model-001],knowledge-service,postgresql;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Security Test,P0,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session available,"1. POST /api/knowledge-service/v1/models with a type, endpoint, model name and apiKey
+2. GET /api/knowledge-service/v1/models
+3. POST /api/knowledge-service/v1/models/{modelId}/test","1. 201 with a Location header and a model id
+2. 200 and the key field is masked (for example ****p5vg), never the submitted plaintext
+3. 200 with a connectivity result carrying an explicit success flag and latency",Yes,knowledge-service/tests/test_models.py::test_create_read_and_remove_a_model,,sunyi,"SCN-knowledge-service-006 | Own record on an unreachable endpoint; the plaintext key never comes back, only the mask."
+26-winter,Test a model and switch the default,[FIT-knowledge-service-model-002],knowledge-service,postgresql;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session,"1. POST /api/knowledge-service/v1/models with the LLM entry used by this deployment
+2. POST /api/knowledge-service/v1/models/{id}/test
+3. PUT /api/knowledge-service/v1/models/{id} with is_default true
+4. GET /api/knowledge-service/v1/models","1. 201 with a model id
+2. 200 and the probe reports success
+3. 200 and the model reports isDefault true
+4. 200 and no other model created by this case reports isDefault true",Yes,knowledge-service/tests/test_models.py::test_probe_a_model_and_toggle_its_flags,,sunyi,SCN-knowledge-service-006 | Covers the probe half (POST /models/{id}/test) and the enabled flag; flipping the default flag is a global switch and is not asserted on a shared deployment.
+26-winter,Disable a model and enable it again,[FIT-knowledge-service-model-003],knowledge-service,postgresql;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session,"1. POST /api/knowledge-service/v1/models with the Reranker entry used by this deployment
+2. PUT /api/knowledge-service/v1/models/{id} with enabled false
+3. GET /api/knowledge-service/v1/system/rerank-models
+4. PUT /api/knowledge-service/v1/models/{id} with enabled true","1. 201 with a model id
+2. 200 and the model reports enabled false
+3. 200 and the disabled model is absent from the option list
+4. 200 and the model reports enabled true and reappears in the option list",Yes,knowledge-service/tests/test_models.py::test_probe_a_model_and_toggle_its_flags,,sunyi,"SCN-knowledge-service-006 | Same owned record as model-002: disable, read back, enable, read back, then delete."
+26-winter,Retrieve chunks with vector and keyword search,[FIT-knowledge-service-retrieval-001],knowledge-service,postgresql;opensearch;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P0,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session available; at least one Embedding model registered and reachable; a knowledge base with fixtures/sentinel.md at status 1,"1. POST /api/knowledge-service/v1/retrieval with {question: ""测试环境的归档周期是多久？"", model: <embedding>, type: 0, bases: [{baseList: [""doc_<id>""], priority: 10, top_k: 8}]}
+2. Inspect the returned hits
+3. Repeat with type: 1 and compare","1. 200 and a non-empty hit list
+2. At least one hit text contains the sentinel sentence, and each hit carries a doc_ prefixed base id and a score
+3. 200 and the keyword mode also returns a hit containing the sentinel sentence",Yes,knowledge-service/tests/test_retrieval.py::test_retrieve_with_vector_and_keyword,,sunyi,"SCN-knowledge-service-009 | type 0 = vector, 1 = keyword; the list API returns bare ids, retrieval expects the doc_ prefix"
+26-winter,Compare vector and keyword retrieval for one question,[FIT-knowledge-service-retrieval-002],knowledge-service,postgresql;opensearch;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,"Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; a knowledge base with the sentinel document ingested, created by this case","1. POST /api/knowledge-service/v1/retrieval with {question: <sentinel sentence>, type: 0, bases: [{baseList: [""doc_<id>""], priority: 10, top_k: 5}]}
+2. POST /api/knowledge-service/v1/retrieval with the same body and type 1
+3. POST /api/knowledge-service/v1/retrieval with the same body, type 0, and top_k 3","1. 200 with at least one chunk, each carrying an id and a score
+2. 200 with the same response schema and at least one chunk containing the sentinel sentence
+3. 200 with at most 3 chunks",Yes,knowledge-service/tests/test_retrieval.py::test_vector_and_keyword_share_one_schema,,sunyi,"SCN-knowledge-service-009 | Both retrieval types must share one response schema, because external callers switch type at runtime"
+26-winter,Honour the top_k bound and the base filter,[FIT-knowledge-service-retrieval-003],knowledge-service,postgresql;opensearch;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,"Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; two knowledge bases with the sentinel document ingested, created by this case","1. POST /api/knowledge-service/v1/retrieval with bases [{baseList: [""doc_<first id>""], priority: 10, top_k: 3}]
+2. POST /api/knowledge-service/v1/retrieval with bases [{baseList: [""doc_<first id>"", ""doc_<second id>""], priority: 10, top_k: 80}]
+3. POST /api/knowledge-service/v1/retrieval with bases [{baseList: [""doc_<first id>""], priority: 0, top_k: 5}]","1. 200 with at most 3 chunks and every chunk sourced from the requested base
+2. 200 and at most 80 chunks are returned, drawn from both bases
+3. 200 and the lower bound is accepted with the same schema and at most 5 chunks",Yes,knowledge-service/tests/test_retrieval.py::test_top_k_bound_and_base_filter,,sunyi,"SCN-knowledge-service-009 | The bound and the base filter are the two knobs the canvas exposes, so both must be enforced"
+26-winter,Read the operator catalogue and export one package,[FIT-knowledge-service-ops-001],knowledge-service,operator-package,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; the graph extraction operator packages are installed,"1. GET /api/knowledge-service/v1/operators
+2. GET /api/knowledge-service/v1/operators/types
+3. GET /api/knowledge-service/v1/operators/template
+4. GET /api/knowledge-service/v1/operators/{operator_id}/export","1. 200 and the list holds at least the two graph-extraction operators
+2. 200 with the operator type dictionary
+3. 200 with a non-empty template body
+4. 200 and the response is the packaged operator that can be re-imported",Yes,knowledge-service/tests/test_formats.py::test_operator_catalogue_and_template,,sunyi,SCN-knowledge-service-007 | Automation covers the catalogue for all 8 advertised extensions and the blank template download; exporting a system operator is the exception path FIT-knowledge-service-ops-002.
+26-winter,Read system info and the model option lists,[FIT-knowledge-service-sys-001],knowledge-service,postgresql,https://github.com/project-openan/integration-test/issues/21,Functional Test,P1,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; at least one LLM and one Embedding model registered,"1. GET /api/knowledge-service/v1/system/info
+2. GET /api/knowledge-service/v1/system/llm-models
+3. GET /api/knowledge-service/v1/system/embedding-models
+4. GET /api/knowledge-service/v1/system/rerank-models
+5. GET /api/knowledge-service/v1/system/file-size-limits?category=1","1. 200 with the deployedBy and ais fields
+2. 200 and the list contains the LLM used by this deployment
+3. 200 and the list contains the Embedding model used by ingestion
+4. 200 with a list (possibly empty) and no error
+5. 200 with a numeric size limit and the supported format list",Yes,knowledge-service/tests/test_smoke.py::test_system_option_lists_are_populated,,sunyi,"SCN-knowledge-service-006 | These four lists are what the canvas and the upload dialog offer, so an empty list silently breaks the UI"
+26-winter,Upload five documents concurrently into one knowledge base,[FIT-knowledge-service-perf-001],knowledge-service,postgresql;opensearch;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Performance Test,P2,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; one Embedding model reachable; an empty knowledge base created by this case,"1. Fire five POST /api/knowledge-service/v1/knowledge-bases/{id}/documents requests concurrently from five threads, one fixture each
+2. Poll GET /api/knowledge-service/v1/knowledge-bases/{id}/documents until all five reach a terminal status, bounded by KS_POLL_TIMEOUT_S
+3. GET /api/knowledge-service/v1/knowledge-bases/{id}/documents and read status and chunkCount for the five documents","1. Five responses arrive and each one is 2xx
+2. All five documents reach status 1 and none is left at 0, -1 or 2
+3. Every chunkCount is greater than 0 and the total equals the sum of the five counts",Yes,knowledge-service/tests/test_perf.py::test_five_parallel_ingestions,,sunyi,"SCN-knowledge-service-010 | Concurrency unit: N = 5 uploads into one base; every document must end up ingestable, latency is recorded only"
+26-winter,Run five chat sessions concurrently over one published flow,[FIT-knowledge-service-perf-002],knowledge-service,postgresql;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Performance Test,P2,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; a published workflow created by this case; the LLM reachable,"1. Open five SSE streams concurrently, each with its own conversation_id and its own question
+2. Collect the retrieval, token and done events of each stream and group them by conversation_id
+3. GET /api/knowledge-service/v1/query-traces?workflowId=<id>&page=1&size=20","1. All five streams connect and each ends with a done event carrying finish_reason stop
+2. Every frame of a stream carries that stream's own conversation_id and no frame carries another stream's id
+3. 200 and five trace rows exist, one per conversation",Yes,knowledge-service/tests/test_perf.py::test_five_parallel_chat_sessions,,sunyi,"SCN-knowledge-service-010 | Five parallel streams over an existing published workflow; cross-talk is the failure this unit hunts, so each stream must end with body tokens and a done frame"
+26-winter,Run five concurrent retrieval calls against one knowledge base,[FIT-knowledge-service-perf-003],knowledge-service,postgresql;opensearch;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Performance Test,P2,"Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; a knowledge base with the sentinel document ingested, created by this case","1. Fire five POST /api/knowledge-service/v1/retrieval requests concurrently with the same question and bases
+2. Collect the chunk id list of each response
+3. Compare the five id sets","1. All five responses are 200 with the same response schema
+2. Every list is non-empty and every chunk carries an id
+3. The intersection of the five id sets is non-empty",Yes,knowledge-service/tests/test_perf.py::test_five_parallel_retrievals,,sunyi,"SCN-knowledge-service-010 | Read-path concurrency: identical requests must all return evidence, order need not match, latency is recorded only"
+26-winter,Correlate a request with the backend log by request id,[FIT-knowledge-service-obs-003],knowledge-service,deploy,https://github.com/project-openan/integration-test/issues/21,Functional Test,P2,Compose deployment started per deploy/docker-compose.yml; backend and web healthy; AUTH_MODE=local; admin session; read access to the backend container log,"1. GET /api/knowledge-service/v1/system/info with header X-Request-Id: FIT-obs-003-<rand>
+2. Read the X-Request-Id response header
+3. Search the backend container log for that value","1. 200 with the system info body
+2. The header equals the value sent in step 1
+3. The matching log lines carry the request path and the response status code",Yes,knowledge-service/tests/test_observability.py::test_request_id_is_echoed_for_log_correlation,,sunyi,SCN-knowledge-service-011 | A valid client-supplied id is echoed unchanged; the value is what makes a user report traceable to one log line
+26-winter,Cold start the Compose deployment and reach healthy,[SIT-knowledge-service-001],knowledge-service,postgresql;opensearch;web,https://github.com/project-openan/integration-test/issues/21,Deployment Test,P0,Clean host with vm.max_map_count >= 262144; .env prepared from deploy/.env.example; images available offline,"1. docker compose down -v and then docker compose up -d --wait
+2. GET http://<host>:8091/api/knowledge-service/v1/health and GET http://<host>:8080/
+3. Inspect docker compose ps and the OpenSearch cluster health","1. All four services reach running/healthy within the startup window
+2. The backend health endpoint returns 200 with body ok and the web root returns 200
+3. Every service is healthy and the OpenSearch cluster health is green or yellow",Yes,knowledge-service/tests/test_deploy.py::test_cold_start_brings_every_service_up,,sunyi,"SCN-knowledge-service-008 | Destructive: only on the deployment this SIT run owns; validates healthcheck wiring in docker-compose.yml SIT layer: destructive (`down -v` wipes volumes); run on a deployment the harness owns, never on the shared one."
+26-winter,Restart the deployment and cycle volumes (keep vs wipe),[SIT-knowledge-service-002],knowledge-service,postgresql;opensearch;web;model-endpoint,https://github.com/project-openan/integration-test/issues/21,Deployment Test,P0,Deployment running with a knowledge base that already holds an ingested document,"1. Record the knowledge base id, document id and the POST /api/knowledge-service/v1/retrieval hit for the sentinel question
+2. docker compose restart (without removing volumes), then wait until every service reports healthy
+3. GET the document and repeat the retrieval call
+4. docker compose down, then docker compose up -d --wait, then GET /api/knowledge-service/v1/knowledge-bases
+5. docker compose down -v, then docker compose up -d --wait, then GET /api/knowledge-service/v1/knowledge-bases","1. The baseline hit list is non-empty
+2. All services return to healthy
+3. The document still reports status 1 and the retrieval hit still contains the sentinel sentence
+4. 200 and the case-owned knowledge base is still listed (volumes preserved)
+5. 200 and the knowledge base list is empty apart from freshly seeded defaults (volumes wiped)",Yes,knowledge-service/tests/test_deploy.py::test_data_survives_a_restart,,sunyi,"SCN-knowledge-service-008 | Volume lifecycle as one destructive unit; run it last on the deployment this SIT run owns; proves pgdata, osdata and kbdata are actually used SIT layer: destructive (`down -v` wipes volumes); run on a deployment the harness owns, never on the shared one."
