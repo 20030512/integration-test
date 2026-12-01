@@ -51,5 +51,6 @@ CI trigger strategy: PR runs `smoke` for affected feature directories; Daily run
 
 ## Security Red Lines
 
+- Set OPENAN_EXECUTION_INSTANCE to a stable, distinct name per SDK host process when testing separate queues under OPENAN_EXECUTION_SPOOL. Keep the instance name across restarts to replay pending events.
 - The repository keeps only `.env.template`; **committing `.env`, real credentials, IPs, or tokens is strictly prohibited**
 - If Code Review finds hardcoded secrets or intranet addresses, the merge is rejected

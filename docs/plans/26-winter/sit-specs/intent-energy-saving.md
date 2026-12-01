@@ -72,7 +72,7 @@ EXECUTION TIER
 | Component | Role in S3 | Constraint |
 | --- | --- | --- |
 | `registry-center` (HTTPS :5000) | Registration / discovery of energy-saving agent and vendor wireless agent | mTLS client identity (`REGISTRY_CLIENT_CERT/KEY/CA_CERT`) |
-| `orchestration-center` (:5001) | Scheduling of decided actions; workflow composition/retrieval | `workflow-exec-engine>=0.1.1,<0.2`, `a2a-t-sdk>=1.2.0,<2`; runtime dependency on registry-center |
+| `orchestration-center` (:5001) | Scheduling of decided actions; workflow composition/retrieval | `workflow-exec-engine>=0.1.2,<0.2`, `a2a-t-sdk>=1.2.0,<2`; runtime dependency on registry-center |
 | Energy-saving agent (`host_agent` + `workflow-exec-engine`) | Perception, value decision, effect evaluation | Embeds `a2a-t-sdk` per constraint above |
 | Vendor wireless network agent | Executes energy-saving actions toward the NE simulator | Sample mock agent; endpoints via `MOCK_AGENTS_HOST` / `SAMPLE_AGENTS_HOST` |
 | NE simulator | Stateful test stub: cell on/sleep state, load level, energy-consumption metrics; accepts commands, reports state | Test-owned; command vocabulary and state schema per §9 item 1 |

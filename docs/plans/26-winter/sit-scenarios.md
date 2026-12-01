@@ -1,10 +1,10 @@
 # OpenAN SIT Scenario Inventory
 
-> *Version: v0.1 (Draft)*
+> *Version: v0.2 (Draft)*
 > *Milestone: `26-winter` | Archive path: `docs/plans/26-winter/` (version-specific SIT design artifacts)*
 > *Maintained by: OpenAN Integration Testing Working Group*
 > *Language: English*
-> *Status: scenario baseline with five v0.1 specification drafts; case-level readiness is tracked in each specification and the release case table.*
+> *Status: scenario baseline with five v0.1 specification drafts and six proposed cross-cutting scenarios pending IT WG approval (§6); case-level readiness is tracked in each specification and the release case table.*
 
 ---
 
@@ -103,4 +103,23 @@ These are not independent scenarios; they are variant axes to be covered inside 
 
 - This document fixes **what** the SIT scenarios are and **why** they are split this way. Per-scenario specifications live in `docs/plans/26-winter/sit-specs/<slug>.md`, one file per scenario, each covering its variants and the applicable cross-cutting dimensions, consistent with `docs/OpenAN Integration Testing Process and Framework.md` (naming §6.1, case rules §6.3, tags §6.4, env contract §6.6, gates §8).
 - Specification status is tracked in the inventory table above (§3); individual cases additionally carry `Ready` or `Draft` status in their scenario matrix and CSV Notes.
-- Case IDs use `[SIT-<slug>-<number>]` with the slugs in §3. The 42 cases and their readiness states are archived in `docs/plans/26-winter/testcases-system-integration.csv`; the release plan is `docs/plans/26-winter/system-integration-test-plan.md`.
+- Case IDs use `[SIT-<slug>-<number>]` with the slugs in §3. The 49 case-table rows (42 designed cases plus 7 proposed candidates) and their readiness states are archived in `docs/plans/26-winter/testcases-system-integration.csv`; the release plan is `docs/plans/26-winter/system-integration-test-plan.md`.
+
+## 6. Proposed scenarios (pending IT WG approval)
+
+The seven candidates below cover cross-cutting 26-winter capabilities that no S1-S5 closed loop owns. They are registered here for WG review. Until approval they remain `status:draft` and their CSV rows carry `proposed_scenario:true;pending_wg_approval`. Any slug change takes effect only after WG approval, and an approved candidate must then land in all three places in the same change: this inventory, a scenario specification, and the CSV.
+
+| # | Proposed scenario | Proposed slug | Candidate rows | Priority | Scope in one line |
+| --- | --- | --- | --- | --- | --- |
+| P1 | Execution observation | `execution-observation` | `[SIT-execution-observation-001]`; `[SIT-execution-observation-002]` (bypass variant, folded into this scenario) | P0 | Host-reported execution events reach the center through `/api/v1/execution-events`, reporting outage never affects business execution, and REST replay, SSE replay, and the portal show the same execution |
+| P2 | Declared host dispatch | `declared-host-dispatch` | `[SIT-declared-host-dispatch-001]` | P1 | Explicit, SelfLoop-implicit, and conflicting host declarations drive retrieval ranking and dispatch landing, and the center and SDK semantics must agree |
+| P3 | Execution center view | `execution-center-view` | `[SIT-execution-center-view-001]` | P1 | All, fuzzy, and exact modes, the exact-search Execute action, and timeline/execution records are consistent with the center dispatch and observation records |
+| P4 | SPG role execution | `spg-role-execution` | `[SIT-spg-role-execution-001]` | P1 | The 76-role SPG catalog generates and resolves a role-bound PSOP to a card snapshot whose execution terminal state matches the snapshot |
+| P5 | Agent liveness heartbeat | `agent-liveness-heartbeat` | `[SIT-agent-liveness-heartbeat-001]` | P2 | Heartbeat-driven healthy/suspect/offline transitions converge discovery and dispatch, and heartbeat recovery restores discoverability without misjudging completed business |
+| P6 | Workflow authoring round-trip | `workflow-authoring-roundtrip` | `[SIT-workflow-authoring-roundtrip-001]` | P2 | Solution package or BPMN export, swimlane/interaction-topology preview, and execution produce the same graph edges |
+
+Notes:
+
+- The slugs above are proposals. A slug change becomes effective only after IT WG approval, and the candidate case IDs are provisional until then.
+- The bypass variant is not a separate scenario and never gets its own ID segment: the bypass case asserts that reporting never affects business execution, which is one property of the same closed loop, so it is registered as candidate row M2 inside `execution-observation`.
+- Proposed scenarios have no specification file until approval; their design detail lives in the candidate CSV rows and in the audit evidence cited there.

@@ -87,7 +87,7 @@ Orchestration Center: workflow composition / storage / retrieval
 | Component | Role in S5 | Constraint |
 | --- | --- | --- |
 | `registry-center` (HTTPS :5000) | Registration / discovery / security for all three layers | mTLS client identity (`REGISTRY_CLIENT_CERT/KEY/CA_CERT`); owner isolation across vendor-role orgs |
-| `orchestration-center` (:5001) | Workflow composition / storage / retrieval; parallel diagnosis orchestration | `workflow-exec-engine>=0.1.1,<0.2`, `a2a-t-sdk>=1.2.0,<2`; runtime dependency on registry-center |
+| `orchestration-center` (:5001) | Workflow composition / storage / retrieval; parallel diagnosis orchestration | `workflow-exec-engine>=0.1.2,<0.2`, `a2a-t-sdk>=1.2.0,<2`; runtime dependency on registry-center |
 | WAIMO fault center agent | Ticket grab, dispatch, recovery notification receipt, closure | Sample mock agent in the Yiyang role; embeds workflow-exec-engine + a2a-t-sdk |
 | Transmission workbench agent | Authorization gate, performance verification, recovery reporting | Sample mock agent in the Kaitong role; same SDK constraints |
 | SPN domain agents x2 | Parallel diagnosis; restoration execution toward OMC simulator | Sample mock agents in the Huawei role; S4 line-data scenario payloads reused |
@@ -110,6 +110,7 @@ Reuse `e2e/.env.template` (Framework §6.6):
 | `MOCK_AGENTS_HOST`, `SAMPLE_AGENTS_HOST` | WAIMO / workbench / SPN agent endpoints |
 | `IMAGE_REGISTRY`, `IMAGE_TAG` | RC build under test |
 | `EVIDENCE_DIR` | Failure scene preservation |
+| `OPENAN_CENTER_DISPATCH_KEY`, `OPENAN_EXECUTION_HOSTS`, `OPENAN_EXECUTION_SOURCE`, `OPENAN_EXECUTION_TOKEN`, `OPENAN_CENTER_EVENTS_URL`, `OPENAN_EXECUTION_SPOOL`, `OPENAN_PSOP_ACCESS_TOKEN` | Fixed dispatch mode and execution-reporting evidence for the three-layer loop; variables added to `e2e/.env.template` by the 26-winter SIT refresh |
 
 New variables, if the lab exposes stubs as services (introduce in the same PR that updates `e2e/.env.template` and README): `EOMS_STUB_URL` (may share the S2 stub), `OMC_SIM_URL`.
 
@@ -162,7 +163,7 @@ P0/P1 rows use Requirement Link https://github.com/project-openan/integration-te
 **001 - Full E2E happy path (P0)**
 - **Status:** Draft; blocked by §9 items 1, 2, 3, and 7.
 - **Requirement:** https://github.com/project-openan/integration-test/issues/34
-- **Preconditions:** RC centers deployed; all four agents registered; diagnosis workflow imported; S4 scenario (a) loaded (far-end optical module fault); OMC simulator configured with restoration supported and baseline/degraded/recovered metric sets; authorization policy = grant; EOMS stub ready; `USE_MOCK_LLM=true`. Both SPN agent fixtures are attached to one test-controlled synchronous response barrier. The barrier holds each agent's response after recording its diagnosis-start event and has a bounded test wait.
+- **Preconditions:** RC centers deployed; all four agents registered; diagnosis workflow imported; S4 scenario (a) loaded (far-end optical module fault); OMC simulator configured with restoration supported and baseline/degraded/recovered metric sets; authorization policy = grant; EOMS stub ready; `USE_MOCK_LLM=true`. Both SPN agent fixtures are attached to one test-controlled synchronous response barrier. The barrier holds each agent's response after recording its diagnosis-start event and has a bounded test wait. The requester sends one A2A-T request directly to the workbench. The workbench execution_id identifies the host-reported raw events and execution-record detail.
 - **Steps:**
   1. Reset event, command, notification, and ticket captures.
   2. Arm the two-agent barrier before publishing the complaint ticket.
@@ -178,13 +179,14 @@ P0/P1 rows use Requirement Link https://github.com/project-openan/integration-te
   - **A3 (Steps 5 and 6):** Both branch-start events carry the same ticket and parent workflow identifiers and occur before the test's barrier-release event. Both result events occur after that release. Parallelism is therefore established by the two branches and controlled start/result ordering, never solely by natural timing overlap.
   - **A4 (Step 7):** Exactly one consolidated conclusion references both branch results and matches the precomputed root cause. The EOMS write-back contains the same ticket ID, conclusion, contributing agent IDs, and event timestamps.
   - **A5 (Step 8):** A grant decision precedes the first simulator repair command; the completion notification precedes verification; verification equals the recovered metric fixture; a passed verification precedes the recovery notification; the recovery notification precedes closure; and EOMS records exactly one closure for the ticket. Decision and notification field assertions use only the confirmed §9 contracts.
+- **A6 (records):** The execution records used by the assertions are the raw host-reported events and execution-record detail correlated by the workbench execution_id.
 - **Finally / Cleanup:** In a `finally` path, release the barrier even after start-wait timeout or assertion failure and assert that neither agent fixture remains blocked. Restore the line baseline and assert equality with the baseline snapshot; reset both SPN fixtures, stubs, policy, metrics, and scenario state; verify that no repair or notification capture leaks into the next case.
 - **Automation:** `e2e/system-integration/spn-line-full-process/test_spn_line_full_process.py::test_full_process_closes_after_verified_restoration` — planned after contract confirmation; must not be implemented or counted toward release exit while Draft.
 
 **002 - Parallel diagnosis and summarization (P0)**
 - **Status:** Draft; blocked by §9 items 5 and 7.
 - **Requirement:** https://github.com/project-openan/integration-test/issues/34
-- **Preconditions:** Centers and all four agents are registered; the published diagnosis workflow is imported; S4 scenario (a) and its expected root cause are loaded; EOMS capture is empty; `USE_MOCK_LLM=true`. The two SPN fixtures use the same bounded, test-controlled start barrier as 001. No restoration is requested.
+- **Preconditions:** Centers and all four agents are registered; the published diagnosis workflow is imported; S4 scenario (a) and its expected root cause are loaded; EOMS capture is empty; `USE_MOCK_LLM=true`. The two SPN fixtures use the same bounded, test-controlled start barrier as 001. No restoration is requested. The requester sends one A2A-T request directly to the workbench. The workbench execution_id identifies the host-reported raw events and execution-record detail.
 - **Steps:**
   1. Arm the barrier.
   2. Reset captures.
@@ -199,6 +201,7 @@ P0/P1 rows use Requirement Link https://github.com/project-openan/integration-te
   - **A2 (Step 4):** The workflow sequence is generate message -> parallel diagnose -> summarize; the workflow ID matches the imported composition and each child branch has the expected distinct agent ID.
   - **A3 (Steps 5 and 6):** Both starts precede the controlled release and both results follow it; neither branch result is fabricated by the fixture.
   - **A4 (Steps 7 and 8):** One consolidated conclusion contains evidence linked to both branch IDs and the precomputed root-cause classification. The EOMS payload contains the ticket ID, conclusion structure, both contributing agents, and timestamps. The diagnosis-only terminal state is reached and the OMC repair-command log remains empty.
+- **A5 (records):** The execution records used by the assertions are the raw host-reported events and execution-record detail correlated by the workbench execution_id.
 - **Finally / Cleanup:** Release the barrier in all outcomes and assert that no participant remains waiting. Delete test ticket/workflow-run state, reset agent fixtures and EOMS captures, restore line data and metrics to baseline, and assert baseline equality and an empty repair-command log.
 - **Automation:** `e2e/system-integration/spn-line-full-process/test_spn_line_full_process.py::test_parallel_diagnosis_summarizes_both_agent_results` — planned after contract confirmation; must not be implemented or counted toward release exit while Draft.
 
@@ -227,7 +230,7 @@ P0/P1 rows use Requirement Link https://github.com/project-openan/integration-te
 **004 - Notification and verification chain (P1)**
 - **Status:** Draft; blocked by §9 items 2, 3, and 7.
 - **Requirement:** https://github.com/project-openan/integration-test/issues/34
-- **Preconditions:** All agents and stubs are ready; restoration is supported; policy = grant; degraded and recovered metric fixtures and the expected baseline are loaded. The OMC simulator holds its completion notification until released by the test. Completion and recovery payload assertions will use the confirmed §9 item 2 contract; metric criteria will use §9 item 3.
+- **Preconditions:** All agents and stubs are ready; restoration is supported; policy = grant; degraded and recovered metric fixtures and the expected baseline are loaded. The OMC simulator holds its completion notification until released by the test. The requester sends one A2A-T request directly to the workbench. The workbench execution_id identifies the host-reported raw events and execution-record detail. Completion and recovery payload assertions will use the confirmed §9 item 2 contract; metric criteria will use §9 item 3.
 - **Steps:**
   1. Publish a ticket.
   2. Observe grab, parallel diagnosis, diagnosis write-back, and authorization grant.
@@ -241,6 +244,7 @@ P0/P1 rows use Requirement Link https://github.com/project-openan/integration-te
   - **A2 (Steps 3 and 4):** Exactly one expected repair command is logged and no verification or recovery event occurs before the held completion notification.
   - **A3 (Steps 5 and 6):** The workbench receives one completion Notification-T event from the expected OMC source before verification starts; verification reads the recovered fixture and its result equals the confirmed recovery criterion.
   - **A4 (Step 7):** The recovery notification follows the passed verification and contains the same ticket ID and verification result; WAIMO acknowledgement precedes exactly one EOMS closure.
+- **A5 (records):** The execution records used by the assertions are the raw host-reported events and execution-record detail correlated by the workbench execution_id.
 - **Finally / Cleanup:** Release any held notification to unblock fixtures, then clear notification, metric, command, and ticket captures. Restore baseline line state and metrics and assert exact baseline equality; verify that no further recovery or closure event is emitted after reset.
 - **Automation:** `e2e/system-integration/spn-line-full-process/test_spn_line_full_process.py::test_completion_notification_triggers_verified_recovery` — planned after contract confirmation; must not be implemented or counted toward release exit while Draft.
 
@@ -348,15 +352,15 @@ P0/P1 rows use Requirement Link https://github.com/project-openan/integration-te
   1. Reset both line simulators.
   2. Publish both tickets concurrently through separate test-controlled requests.
   3. Capture both complete stage chains until each ticket reaches its terminal state.
-  4. Replay each ticket's closure trigger once after its initial closure.
+  4. Re-fire the closure trigger (repeat the close request) once for each ticket after its initial closure.
   5. Compare each ticket's stage graph and conclusion with its own isolated-run expected fixture.
-  6. Inspect all post-replay records.
+  6. Inspect all post-re-fire records.
 - **Assertions:**
   - **A1 (Steps 1 and 2):** Ticket IDs, line IDs, workflow IDs, and branch IDs are distinct between the two requests and both lines start at their own baseline.
   - **A2 (Step 3):** Every event and command resolves to exactly one ticket and its own line; each conclusion equals its own precomputed expectation; both chains satisfy the standing authorization, verification, and recovery ordering guards.
-  - **A3 (Step 4):** Each ticket has exactly one closure. Replay creates no additional closure, diagnosis write-back, repair command, or recovery notification for either ticket.
+  - **A3 (Step 4):** Each ticket has exactly one closure. Re-firing the closure trigger creates no additional closure, diagnosis write-back, repair command, or recovery notification for either ticket.
   - **A4 (Steps 5 and 6):** Each concurrent-run stage graph and terminal result equals the corresponding isolated-run expected fixture, with no cross-ticket identifiers or metric values.
-- **Finally / Cleanup:** Clear replay triggers and all ticket/event captures, restore both lines and metric sets independently, and assert each equals its own baseline. Verify both closure counts remain one and no late duplicate write-back, recovery notification, or closure occurs.
+- **Finally / Cleanup:** Clear the re-fired closure triggers and all ticket/event captures, restore both lines and metric sets independently, and assert each equals its own baseline. Verify both closure counts remain one and no late duplicate write-back, recovery notification, or closure occurs.
 - **Automation:** `e2e/system-integration/spn-line-full-process/test_spn_line_full_process.py::test_concurrent_tickets_isolate_and_deduplicate_closure` — planned after contract confirmation; must not be implemented or counted toward release exit while Draft.
 
 ## 6. Assertion and Evidence Rules
@@ -364,6 +368,7 @@ P0/P1 rows use Requirement Link https://github.com/project-openan/integration-te
 - Deterministic assertions only: ticket/agent/workflow identifiers, stage event types and **ordering** (authorization -> repair; notification -> verification; verification -> recovery -> closure), root cause classification against precomputed fixtures, metric numeric consistency on fixture values, command-log presence/absence, terminal states, closure count. **Never assert on LLM-generated text**;
 - Parallel diagnosis evidence must include two structurally distinct branches, both agent start events, both result events, and aggregation linkage. For 001 and 002, a test-controlled synchronous barrier must hold responses until both starts arrive, use a bounded wait, and be released in `finally`; natural execution-speed overlap alone is not evidence;
 - **Standing ordering guards** (§4 red lines 2-3) apply to every case, including fault-injection cases: any repair without prior grant, or closure without passed verification, fails the case regardless of other assertions;
+- **Replay terminology:** "re-fire the closure trigger" in 010 means repeating the EOMS close request for idempotency; it is unrelated to the center's execution-process replay (`GET /api/v1/orchestrate/executions/{id}/stream`). Never implement 010 through the center replay API;
 - Negotiation assertions are behavioral (occurrence, convergence, state alignment, outcome linkage); protocol schema conformance stays with `[SIT-a2at-protocol-*]`;
 - No `sleep`; framework wait/retry on terminal events and metric convergence (Framework §6.3); no wall-clock dependence;
 - No implicit case ordering; each case ID independently runnable (Framework §6.3);

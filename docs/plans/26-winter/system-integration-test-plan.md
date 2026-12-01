@@ -1,6 +1,6 @@
 # OpenAN System Integration Test Plan
 
-> Version: v0.1 | Date: 2026-11-25 | Author: Junjie Huang | Review status: Pending review
+> Version: v0.2 | Date: 2026-12-01 | Author: Junjie Huang | Review status: Pending review
 > Related feature proposal: [integration-test#34](https://github.com/project-openan/integration-test/issues/34) | Version milestone: `26-winter`
 > Archive path: `docs/plans/26-winter/`
 
@@ -10,9 +10,9 @@
 
 ### 1.1 Purpose
 
-This plan defines the release-level System Integration Testing (SIT) scope for the OpenAN `26-winter` release. It verifies five end-to-end application scenarios across Registry Center, Orchestration Center, the workflow execution engine, A2A-T SDKs, sample agents, and external-system stubs on a real deployment.
+This plan defines the release-level System Integration Testing (SIT) scope for the OpenAN `26-winter` release. It verifies five end-to-end application scenarios across Registry Center, Orchestration Center, OpenAN Portal, the workflow execution engine, A2A-T SDKs, sample agents, and external-system stubs on a real deployment, plus seven proposed cross-cutting candidates pending Integration Testing WG approval.
 
-The detailed scenario inventory is in [sit-scenarios.md](sit-scenarios.md). The five scenario specifications linked below are the design source for the 42 rows in [testcases-system-integration.csv](testcases-system-integration.csv).
+The detailed scenario inventory is in [sit-scenarios.md](sit-scenarios.md). The five scenario specifications linked below are the design source for the 42 designed rows in [testcases-system-integration.csv](testcases-system-integration.csv); the same table also carries 7 proposed candidate rows, so it holds 49 data rows in total.
 
 ### 1.2 Scope
 
@@ -52,8 +52,9 @@ The detailed scenario inventory is in [sit-scenarios.md](sit-scenarios.md). The 
 | Component | Repository / package | Version/Build | Test Layer | Notes |
 |------|------|----------|----------|------|
 | Registry Center | `registry-center` | RC image selected by `IMAGE_REGISTRY` / `IMAGE_TAG` | SIT | AgentCard registration and discovery |
-| Orchestration Center | `orchestration-center` | Same RC build | SIT | Workflow recall/composition and execution events |
-| Workflow execution engine | `workflow-exec-engine` | Version constrained by the RC component | SIT dependency | Host-agent workflow execution |
+| Orchestration Center | `orchestration-center` | Same RC build | SIT | Workflow recall/composition, execution-event ingest/replay, and the merged execution-record view |
+| OpenAN Portal | `openan-portal` | Portal build aligned with the RC portal tag (`OPENAN_INSTALL_PORTAL_TAG`) | SIT | Execution Center and execution-record UI, observation-center plugin views |
+| Workflow execution engine | `workflow-exec-engine` | Pinned by the center requirements (`>=0.1.2,<0.2`) | SIT dependency | Host-agent workflow execution and execution-event reporting (reporter plus durable spool; reporting never blocks execution) |
 | A2A-T SDK | `a2a-t-sdk-python` / `a2a-t-sdk-java` | Version constrained by the RC component | SIT dependency | Business-loop Task-T / Negotiation-T / Authorization-T / Notification-T behavior |
 | Sample Agents | `orchestration-center/samples`, `openan-demo/mockagent` | Same RC scenario package | SIT dependency | Deterministic domain-agent collaborators |
 | External-system stubs | Test-owned NOC, EOMS, OMC, and network-element fixtures | Test implementation version | SIT dependency | Controlled contracts and evidence capture; no production writes |
@@ -91,8 +92,9 @@ Only components participating in a case are declared in that row's `Component De
 - Every P0/P1 row has `Automatable=Yes` as its final automation requirement and a planned test-function mapping in the scenario specification;
 - `status:ready` means the requirement link, contract, fixture, deterministic expected result, cleanup, and automation mapping are sufficiently defined for implementation;
 - `status:draft` means a named open item blocks implementation. Draft rows are design inventory only: they are excluded from current smoke/full selection and current pass-rate denominators;
-- Current readiness of this table: 6 rows are Ready and 36 are Draft; among the 33 P0/P1 rows, 5 are Ready (2 of the 10 P0 rows) and 28 are Draft;
+- Current readiness of this table: 6 rows are Ready and 43 are Draft (36 designed Draft rows plus 7 WG-pending candidates); among the 38 P0/P1 rows, 5 are Ready (2 of the 12 P0 rows) and 33 are Draft;
 - A Draft row becomes Ready only after its blocking contract is linked or resolved and the matrix, specification, and CSV are updated together;
+- No SIT automation code is merged in the current branch: every row keeps `Automated Test` empty, the cases are designed and automation is in progress (target 2026-12-05);
 - Ready P0/P1 cases require 100% automation and repeatability. Final SIT exit cannot claim complete scenario coverage while release-required cases remain Draft; any scope change requires Integration Testing WG approval and an update to the plan and tracking issue.
 
 ## 4. Test Scenarios
@@ -105,6 +107,8 @@ Only components participating in a case are declared in that row's `Component De
 | S4 | Single-city SPN diagnosis through direct or orchestration-driven integration | registry-center; a2a-t-sdk; workflow-exec-engine; mockagent; orchestration-center only where used | 8 | P0 2 / P1 4 / P2 2 | [S4](sit-specs/spn-line-diagnosis.md) |
 | S5 | Cross-city SPN diagnosis, authorized restoration, verification, notification, and closure | orchestration-center; registry-center; workflow-exec-engine; a2a-t-sdk; mockagent | 10 | P0 2 / P1 7 / P2 1 | [S5](sit-specs/spn-line-full-process.md) |
 
+The CSV additionally carries 7 proposed cross-cutting candidates that are not part of S1-S5 (P0 2 / P1 3 / P2 2): execution-observation (2 rows), declared-host-dispatch, execution-center-view, spg-role-execution, agent-liveness-heartbeat, and workflow-authoring-roundtrip. They are design inventory pending Integration Testing WG approval and are excluded from smoke/full selection and from pass-rate denominators (see [sit-scenarios.md](sit-scenarios.md) for the proposed slugs).
+
 The case-level `Status` and `Execution` columns in each specification are authoritative for current execution selection. The CSV carries the same state as `status:ready` or `status:draft` in Notes.
 
 ## 5. Test Case Design
@@ -112,8 +116,10 @@ The case-level `Status` and `Execution` columns in each specification are author
 ### 5.1 Numbering Rules
 
 - Case IDs follow `[SIT-<scenario>-<number>]` and are globally unique;
+- Each scenario numbers its own cases from `001`; a variant of an existing scenario stays in that scenario (for example the reporting-bypass row is `[SIT-execution-observation-002]`) instead of inventing a new slug;
 - S1 continues from the existing `[SIT-complaint-handling-001]` template example without renumbering;
-- This plan contains 42 cases: P0 10 / P1 23 / P2 9.
+- SIT automation files follow the SIT-local layout `e2e/system-integration/<scenario>/test_<scenario>.py` with functions `test_<action>_<expected_result>`; this per-scenario directory groups cases that share the same closed loop and is a deliberate deviation from Framework §6.2's flat `system-integration/test_<scenario>.py`, to be confirmed by the Integration Testing WG.
+- This plan contains 49 case-table rows: 42 designed cases across the five scenario specifications (P0 10 / P1 23 / P2 9) and 7 proposed cross-cutting candidates pending WG approval (P0 2 / P1 3 / P2 2); the table total is P0 12 / P1 26 / P2 11.
 
 ### 5.2 Priority Definitions
 
@@ -164,6 +170,9 @@ Every P0/P1 row links to [integration-test#34](https://github.com/project-openan
 | Registry identity | Existing mTLS certificate variables | Secrets remain external to the repository |
 | Sample agents | `MOCK_AGENTS_HOST` / `SAMPLE_AGENTS_HOST` | Scenario payloads are versioned test fixtures |
 | External-system stubs | Existing endpoint injection or a future reviewed variable | NOC/EOMS/OMC/NE contracts remain Draft where unresolved |
+| Execution observation ingest | `OPENAN_CENTER_EVENTS_URL`, `OPENAN_EXECUTION_TOKEN`, `OPENAN_EXECUTION_SOURCE`, `OPENAN_EXECUTION_SPOOL`, `OPENAN_PSOP_ACCESS_TOKEN` | Host-side execution reporting into `/api/v1/execution-events`; reporting is a bypass that never blocks business execution |
+| Reporting authorization | `OPENAN_EXECUTION_HOSTS` | Maps an optional source-token credential to permitted PSOP IDs |
+| Center dispatch proof | `OPENAN_CENTER_DISPATCH_KEY` | Shared key for test cases that start with a signed center dispatch |
 
 ### 6.3 Test Data
 
@@ -176,7 +185,7 @@ Every P0/P1 row links to [integration-test#34](https://github.com/project-openan
 
 ### 6.4 Environment Variables
 
-This documentation-only change introduces no variable consumed by test code and therefore does not change `e2e/.env.template`. Candidate variables mentioned in scenario Open Items are not an active environment contract. The automation PR that consumes a new variable must add it to `e2e/.env.template` and the README in the same change, without committing credentials, addresses, or tokens.
+This refresh introduces the cross-feature SIT variables consumed by the execution-observation and dispatch cases, and the SIT refresh PR writes them to `e2e/.env.template` in the same change, without committing credentials, addresses, or tokens. The variables are `OPENAN_CENTER_DISPATCH_KEY`, `OPENAN_EXECUTION_HOSTS`, `OPENAN_CENTER_EVENTS_URL`, `OPENAN_EXECUTION_TOKEN`, `OPENAN_EXECUTION_SOURCE`, `OPENAN_EXECUTION_SPOOL`, and `OPENAN_PSOP_ACCESS_TOKEN`; the same template section also adds the workflow-engine-sdk FIT and demo-stub plumbing (`SDK_FIXTURE_DIR`, `SDK_SEND_TIMEOUT_SECONDS`, `MOCKAGENT_GATEWAY_URL`, `MOCKAGENT_SEED_CARDS`, `MOCK_AGENT_HEARTBEAT_ENABLED`) and the per-suite scratch directory (`E2E_TMP_ROOT`). Variables still listed only in scenario Open Items remain candidates; the automation PR that consumes one must add it to `e2e/.env.template` and the README in the same change.
 
 ## 7. Entry and Exit Criteria
 
@@ -201,8 +210,8 @@ This documentation-only change introduces no variable consumed by test code and 
 |------|--------|--------|--------|
 | Test plan and case-table review | Before RC execution | Integration Testing WG | Reviewed plan and 16-column CSV |
 | Open-contract resolution | Before affected case implementation | Responsible component WG | Contract linked to the scenario Open Item |
-| RC-0 SIT execution | 2026-10-30 through 2026-11-25, per #34 | Integration Testing WG | Ready-case results and defect evidence |
-| RC-1 regression | 2026-11-25 through 2026-12-16, per #34 | Integration Testing WG | Required regression and final readiness disposition |
+| RC-0 full regression (closed) | 2026-10-30 through 2026-11-25; the full-regression record is archived in #34 | Integration Testing WG | Historical baseline only, not this round's execution window |
+| 26-winter SIT execution window (RC-1) | 2026-12-01 through 2026-12-16, per #34 | Integration Testing WG | Ready-case results, candidate triage, and final readiness disposition |
 | SIT report | After RC-1 execution | Integration Testing WG | `docs/reports/26-winter/` report and exit conclusion |
 
 Development ownership in the CSV is assigned to the participating OpenAN Component WGs; test design and execution ownership is the Integration Testing WG. Individual owners must be recorded in the execution report when assigned.
@@ -228,6 +237,13 @@ Development ownership in the CSV is assigned to the participating OpenAN Compone
 | Case table | `docs/plans/26-winter/testcases-system-integration.csv` |
 | Automated test code | `e2e/system-integration/<scenario>/` (separate automation PR) |
 | Test report | `docs/reports/26-winter/` (separate execution/report PR) |
+
+## 12. Revision History
+
+| Version | Date | Change |
+| --- | --- | --- |
+| v0.2 | 2026-12-01 | 26-winter SIT refresh: dependency pin `workflow-exec-engine>=0.1.2,<0.2`; fixed the entry point and evidence source for center dispatch cases and direct host cases; added the OpenAN Portal and observation/dispatch objects and environment variables; added 7 proposed candidates (49-row table); corrected the execution window and readiness counts |
+| v0.1 | 2026-11-25 | Initial SIT plan |
 
 ## Appendix
 
