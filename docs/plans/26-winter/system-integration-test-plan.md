@@ -169,7 +169,8 @@ Every P0/P1 row links to [integration-test#34](https://github.com/project-openan
 | Sample agents | `MOCK_AGENTS_HOST` / `SAMPLE_AGENTS_HOST` | Scenario payloads are versioned test fixtures |
 | External-system stubs | Existing endpoint injection or a future reviewed variable | NOC/EOMS/OMC/NE contracts remain Draft where unresolved |
 | Execution observation ingest | `OPENAN_CENTER_EVENTS_URL`, `OPENAN_EXECUTION_TOKEN`, `OPENAN_EXECUTION_SOURCE`, `OPENAN_EXECUTION_SPOOL`, `OPENAN_PSOP_ACCESS_TOKEN` | Host-side execution reporting into `/api/v1/execution-events`; reporting is a bypass that never blocks business execution |
-| Dispatch mode | `OPENAN_EXECUTION_HOSTS`, `OPENAN_CENTER_DISPATCH_KEY` | Declared-host map for host self-scheduled reporting and the shared key for center-compatible dispatch proof |
+| Reporting authorization | `OPENAN_EXECUTION_HOSTS` | Maps an optional source-token credential to permitted PSOP IDs |
+| Center dispatch proof | `OPENAN_CENTER_DISPATCH_KEY` | Shared key for test cases that start with a signed center dispatch |
 
 ### 6.3 Test Data
 
@@ -239,7 +240,7 @@ Development ownership in the CSV is assigned to the participating OpenAN Compone
 
 | Version | Date | Change |
 | --- | --- | --- |
-| v0.2 | 2026-12-01 | 26-winter SIT refresh: dependency pin `workflow-exec-engine>=0.1.2,<0.2`; fixed dispatch mode (center-compatible dispatch vs host self-scheduled reporting) and the merged internal-record plus observation-record view in the affected cases; added the OpenAN Portal and observation/dispatch objects and environment variables; added 7 proposed candidates (49-row table); corrected the execution window and readiness counts |
+| v0.2 | 2026-12-01 | 26-winter SIT refresh: dependency pin `workflow-exec-engine>=0.1.2,<0.2`; fixed the entry point and evidence source for center dispatch cases and direct host cases; added the OpenAN Portal and observation/dispatch objects and environment variables; added 7 proposed candidates (49-row table); corrected the execution window and readiness counts |
 | v0.1 | 2026-11-25 | Initial SIT plan |
 
 ## Appendix

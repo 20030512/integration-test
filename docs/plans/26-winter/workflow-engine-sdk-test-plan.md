@@ -9,7 +9,7 @@
 | Version | Date | Author | Change |
 |---|---|---|---|
 | v0.3 | 2026-11-23 | Zhoujie628 | Eight review-requested cases added; 28 FIT rows. |
-| v0.4 | 2026-12-01 | Zhoujie628 | Refresh to `workflow-exec-engine` 0.1.2 (source revision `7bc677ce52`): stale items S1-S10 fixed, 7 new Python FIT rows (35 total), and the Java parity/observability gaps delivered as the DFX/DFC table `testcases-workflow-engine-sdk-dfx.csv` (4 rows). The automation statement now reads "designed, automation in progress". |
+| v0.4 | 2026-12-01 | Zhoujie628 | Refresh to `workflow-exec-engine` 0.1.2 (source revision `7bc677ce52`): stale items S1-S10 fixed, 7 new Python FIT rows (35 total), and the Java parity cases recorded in the DFX/DFC table `testcases-workflow-engine-sdk-dfx.csv` (3 rows). The automation statement now reads "designed, automation in progress". |
 
 ---
 
@@ -46,7 +46,7 @@ Business logic (context construction, conditional routing decisions, A2A-T conte
 - Performance, stress, long-duration stability, TLS/mTLS hardening, credential encryption, and protocol-log redaction, which are DFX and tracked separately (`agent_credentials.example.json` and `SensitiveDataRedactor` behaviour is only touched where a business failure message must stay readable).
 - Negotiation-T interaction-loop depth, Authorization-T and Notification-T channel lifecycles. The SDK implements them, but they belong to the A2A-T protocol feature; this plan asserts Task-T traffic only.
 - Changes to the AgentCard/Skill protocols or to orchestration-center backend business logic — the feature explicitly excludes both.
-- **Java↔Python contract parity is DFX, not FIT, and is delivered this cycle.** Multi-language SDK interoperability is a DFC scenario ("Not in FIT") per `skills/feature-level-test-cases-gen/references/fit-dfx-scenario-attribution-criteria.md`, so it is carried by the separate DFX/DFC table `testcases-workflow-engine-sdk-dfx.csv` (4 rows, see §12) and not by this FIT case table. The concrete divergences found while authoring are kept in §10 and Appendix B so those rows inherit them verbatim: Java history keys `taskId`/`errorCode`/`errorDetails` and an extra `success` field in `task_response`, versus Python `task_id`/`error_code`/`error_details`; and Python's `Invalid workflow: ` prefix with `; `-joined fragments versus Java's single-purpose `IllegalArgumentException` messages. Only the Python-side observables are asserted here, inside `dag-execution-001` (key names) and `dag-execution-004` (prefix and `; ` joining).
+- **Java↔Python contract parity is DFX, not FIT, and is delivered this cycle.** Multi-language SDK interoperability is a DFC scenario ("Not in FIT") per `skills/feature-level-test-cases-gen/references/fit-dfx-scenario-attribution-criteria.md`, so it is carried by the separate DFX/DFC table `testcases-workflow-engine-sdk-dfx.csv` (3 rows, see §12) and not by this FIT case table. The concrete divergences found while authoring are kept in §10 and Appendix B so those rows inherit them verbatim: Java history keys `taskId`/`errorCode`/`errorDetails` and an extra `success` field in `task_response`, versus Python `task_id`/`error_code`/`error_details`; and Python's `Invalid workflow: ` prefix with `; `-joined fragments versus Java's single-purpose `IllegalArgumentException` messages. Only the Python-side observables are asserted here, inside `dag-execution-001` (key names) and `dag-execution-004` (prefix and `; ` joining).
 
 ### 1.3 References
 
@@ -63,7 +63,7 @@ Business logic (context construction, conditional routing decisions, A2A-T conte
 | Component API documentation | Registry Center API Reference (`/rest/v1/registry-center/agent-cards`), Orchestration Center API Reference (`/api/v1/orchestrate/*`) |
 | Deployment contract | `openan-installation/containerized/TRANSPORT_DEPLOYMENT.md` |
 | Compatibility matrix | Specialized compatibility test plan (`26-winter`) |
-| DFX/DFC case table | `docs/plans/26-winter/testcases-workflow-engine-sdk-dfx.csv` (4 rows, delivered this cycle) |
+| DFX/DFC case table | `docs/plans/26-winter/testcases-workflow-engine-sdk-dfx.csv` (3 rows, delivered this cycle) |
 | FIT/DFX scenario attribution criteria | `skills/feature-level-test-cases-gen/references/fit-dfx-scenario-attribution-criteria.md` (multi-language SDK compatibility = DFC, not FIT) |
 
 ---
@@ -73,7 +73,7 @@ Business logic (context construction, conditional routing decisions, A2A-T conte
 | Component | Repository | Version/Build | Test Layer | Notes |
 |------|------|----------|----------|------|
 | Workflow Engine SDK (Python) | `workflow-engine-sdk-python` | source revision `7bc677ce52`, `0.1.2` (`workflow_engine.__version__`); 0.1.2 is not on PyPI, so source install via `pip install -e .` | FIT (primary) + UT (module repo) | `WorkflowExecutor`, `WorkflowEngineClient`, `A2ATransport`, `execute_psop`, `RegistryClient`, `ExecutionReporter`, `CenterExecutionReporting`, `ContentCapture` |
-| Workflow Engine SDK (Java) | `workflow-engine-sdk-java` | source revision `79be18b18f`, source coordinate `0.1.0-SNAPSHOT` (last tag `v0.1.2`; do not assert `0.1.1`) | UT (module repo) + DFX/DFC integration cases this cycle | `ExecutePsop`, `WorkflowExecutor`, `ControlPoint`, `RegistryClient`, `CenterExecutionReporting`, `ExecutionReporter`, `WorkflowObservability`; the Java surface in Appendix A backs the DFX/DFC rows of §12 |
+| Workflow Engine SDK (Java) | `workflow-engine-sdk-java` | source revision `79be18b18f`, source coordinate `0.1.0-SNAPSHOT` (last tag `v0.1.2`; do not assert `0.1.1`) | UT (module repo) + DFX/DFC integration cases this cycle | `ExecutePsop`, `WorkflowExecutor`, `ControlPoint`, `RegistryClient`, `CenterExecutionReporting`, `ExecutionReporter`; the Java surface in Appendix A backs the DFX/DFC rows of §12 |
 | Reference host agent | `openan-demo/mockagent` | `mockagent_engine` (workflow mode enabled) | FIT dependency | Hosts PSOPs via `execute_psop`; SELF_LOOP steps local, remote steps dispatched over `A2ATransport` |
 | Stub agent fleet | `openan-demo/mockagent/agents/an-l4-*` | 20 instances, ports 9101-9120 or gateway prefix `/agents/<id>` | FIT dependency | AgentCards in `registry_seed/agentcard.json`, `provider.organization=OpenAN-Stub`, declare Task-T / Negotiation-T / Authorization-T / Notification-T |
 | Registry Center | `registry-center` | `26-winter` release build | FIT dependency (2 cases) | Card authority for `RegistryClient.fetch_agent_cards()` |
@@ -116,8 +116,8 @@ The module under test is the SDK only. `mockagent`, `registry-center`, and `orch
 ### 3.4 Automation Strategy
 
 - All 35 FIT rows are designed and `Automatable=Yes` (27 P0/P1, 8 P2). Automation is **in progress**: a local draft covers 16 of the 28 pre-refresh rows and is landing in `e2e/workflow-engine-sdk/`, with the target date 2026-12-05. The `Automated Test` column stays empty until that code merges — no row claims an archived test path.
-- Landing zone: `e2e/workflow-engine-sdk/` in this repository, `pytest` + `pytest-asyncio` for the Python FIT rows (35); the Java harness belongs to the DFX/DFC table `testcases-workflow-engine-sdk-dfx.csv` (4 rows) and is not part of this pytest suite.
-- `execution` label layering: `smoke` (8 rows, the P0 core path, PR gate) / `full` (27 rows, daily); the DFX/DFC table adds one `smoke` (P0 parity) and three `full` rows.
+- Landing zone: `e2e/workflow-engine-sdk/` in this repository, `pytest` + `pytest-asyncio` for the Python FIT rows (35); the Java harness belongs to the DFX/DFC table `testcases-workflow-engine-sdk-dfx.csv` (3 rows) and is not part of this pytest suite.
+- `execution` label layering: `smoke` (8 rows, the P0 core path, PR gate) / `full` (27 rows, daily); the DFX/DFC table adds one `smoke` (P0 parity) and two `full` rows.
 - Failure archive: event stream, SDK protocol log (only when `WORKFLOW_ENGINE_PROTOCOL_LOGGING=true`), mockagent access log, and the compose service logs of the failing service.
 
 ---
@@ -256,7 +256,7 @@ The suite reuses `e2e/.env.template` (`REGISTRY_CENTER_URL`, `REGISTRY_CA_CERT`,
 | Milestone | Date | Owner | Deliverable |
 |------|------|--------|--------|
 | Test plan review approved | 2026-11-25 | Integration Testing WG | This plan merged into `docs/plans/26-winter/` |
-| Case table and plan refresh to SDK 0.1.2 | 2026-12-01 | Zhoujie628 | This plan v0.4, `testcases-workflow-engine-sdk.csv` (35 rows) and `testcases-workflow-engine-sdk-dfx.csv` (4 DFX/DFC rows) |
+| Case table and plan refresh to SDK 0.1.2 | 2026-12-01 | Zhoujie628 | This plan v0.4, `testcases-workflow-engine-sdk.csv` (35 rows) and `testcases-workflow-engine-sdk-dfx.csv` (3 DFX/DFC rows) |
 | Case writing and automation completed | 2026-12-05 | Zhoujie628 | `testcases-workflow-engine-sdk.csv` + automation in `e2e/workflow-engine-sdk/` (local draft 16/28 pre-refresh rows at refresh time) |
 | TRR review | 2026-12-12 | Integration Testing WG | TRR conclusion (Test Checklist Chapter 1) |
 | FIT completed / report review | 2026-12-18 | Zhoujie628 | Test report in `docs/reports/26-winter/` |
@@ -284,24 +284,23 @@ The suite reuses `e2e/.env.template` (`REGISTRY_CENTER_URL`, `REGISTRY_CA_CERT`,
 |--------|---------|
 | Test plan (this document) | `docs/plans/26-winter/workflow-engine-sdk-test-plan.md` |
 | FIT case table CSV | `docs/plans/26-winter/testcases-workflow-engine-sdk.csv` (35 rows, 16 columns) |
-| DFX/DFC case table CSV | `docs/plans/26-winter/testcases-workflow-engine-sdk-dfx.csv` (4 rows, same 16 columns, `language_profile=java`) |
+| DFX/DFC case table CSV | `docs/plans/26-winter/testcases-workflow-engine-sdk-dfx.csv` (3 rows, same 16 columns, `language_profile=java`) |
 | Test code | `e2e/workflow-engine-sdk/` (automation in progress, target 2026-12-05) |
 | Test report | `docs/reports/26-winter/` (template: [test-report-template.md](../../templates/test-report-template.md)) |
 
 ---
 
-## 12. DFX/DFC Case Table (Java parity and observability)
+## 12. DFX/DFC Case Table (Java parity)
 
 The Java gaps are delivered as a real table this cycle: [`testcases-workflow-engine-sdk-dfx.csv`](testcases-workflow-engine-sdk-dfx.csv), archived next to this plan with the same 16-column header and `language_profile=java`. These rows are DFX/DFC, not FIT, and are not part of the Python suite.
 
 | Case ID | Type | Priority | Scenario | Primary evidence |
 |---|---|---|---|---|
-| `DFX-workflow-engine-sdk-parity-001` | DFC | P0 | Java execution reporting is isomorphic to Python: same CloudEvents vocabulary, seq and lifecycle, center ingest idempotency, non-retryable conflicts set aside once, identical spool/instance semantics | `CenterExecutionReporting.java`, `ExecutionReporter.java`, `EventSpool.java`, `ObservationSink.java`, `ExecutePsop.java#L581-L592` |
+| `DFX-workflow-engine-sdk-parity-001` | DFC | P0 | Java execution reporting is isomorphic to Python: same CloudEvents vocabulary, seq and lifecycle, center ingest idempotency, non-retryable conflicts set aside once, matching spool layout when both SDKs use the same environment variables | `CenterExecutionReporting.java`, `ExecutionReporter.java`, `EventSpool.java`, `ObservationSink.java`, `ExecutePsop.java#L581-L592` |
 | `DFX-workflow-engine-sdk-parity-002` | DFC | P1 | Java declared-host selection plus the center-driven demo: top-10 candidates, skipping another host's definition with `PSOP_SKIPPED`, `SpringSpnDemo` end to end | `Workflow.java#L100-L132`, `WorkbenchOrchestrator.java#L83,L485-L515`, `SpringSpnDemoE2ETest.java` |
 | `DFX-workflow-engine-sdk-parity-003` | DFC | P1 | Cross-language contract difference table: history key names, `task_response.success/status`, invalid-DAG wording, event vocabulary and the cancellation state | `WorkflowExecutor.java#L809-L928`, `TaskStatus.java#L28-L29`, Python `executor.py#L286-L309` |
-| `DFX-workflow-engine-sdk-observability-001` | DFT | P1 | Java observability integration: one `a2at.workflow` span per run and one `a2at.step.<name>` span per step with attributes, trace-context propagation, optional when disabled | `WorkflowObservability.java#L34-L160`, `WorkflowObservabilityProperties.java#L25-L47`, `A2ATransport.java#L395-L462`, `pom.xml#L59` |
 
-Every row pins the Java source revision `79be18b18f`, `Automatable=Yes`, `Dev Owner=FeiGuo` and `Test Owner=Zhoujie628`. The three DFC rows carry `dfx_type:DFC`; the DFT row carries `dfx_type:DFT`. `parity-003` owns the divergence evidence in §10 and Appendix B items 3-4, so that evidence now has an executable owner instead of a promise.
+Every row pins the Java source revision `79be18b18f`, `Automatable=Yes`, `Dev Owner=FeiGuo` and `Test Owner=Zhoujie628`. All three rows carry `dfx_type:DFC`. Observability SDK integration belongs to a later milestone. `parity-003` owns the divergence evidence in §10 and Appendix B items 3-4, so that evidence now has an executable owner instead of a promise.
 
 ---
 
@@ -325,7 +324,6 @@ The Java column documents the surface verified while authoring; it is reference 
 | Execution reporting | `ExecutionReporter(endpoint, token, source, spool)`, `CenterExecutionReporting(base_url, auth).for_psop`, `execute_psop(..., reporter=...)` | `CenterExecutionReporting.forPsop(LoadedPsop)`, `ExecutionReporter`, `ExecutePsop.builder().reporter(...)` |
 | Content capture | `ContentCapture.summaries()/all()/outputs()`, `sensitive_key` | `ContentCapture` |
 | Declared host | `Workflow.declared_host()`, `Workflow.workflow_host` | `Workflow.declaredHost()`, `Workflow.workflowHost` |
-| Observability | no equivalent Python integration | `WorkflowObservability`, `a2at.workflow` / `a2at.step.<name>` spans, `observability-sdk 0.0.1-rc.1` |
 
 ### B. Source gaps and assumptions recorded while authoring
 

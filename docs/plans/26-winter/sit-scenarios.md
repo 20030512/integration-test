@@ -123,4 +123,3 @@ Notes:
 - The slugs above are proposals. A slug change becomes effective only after IT WG approval, and the candidate case IDs are provisional until then.
 - `execution-observation-bypass` is not a separate scenario: the bypass case asserts that reporting never affects business execution, which is one property of the same closed loop, so it is registered as candidate row M2 inside `execution-observation`.
 - Proposed scenarios have no specification file until approval; their design detail lives in the candidate CSV rows and in the audit evidence cited there.
-
