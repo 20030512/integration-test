@@ -1,6 +1,6 @@
 # Registry Center Test Plan
 
-> Version: v0.3 | Date: 2026-12-01 | Author: Integration Testing WG | Review status: Pending review
+> Version: v0.5 | Date: 2026-12-01 | Author: Integration Testing WG | Review status: Pending review
 > Related feature proposal: [integration-test#3](https://github.com/project-openan/integration-test/issues/3) · [#5](https://github.com/project-openan/integration-test/issues/5) · [#6](https://github.com/project-openan/integration-test/issues/6) · [#7](https://github.com/project-openan/integration-test/issues/7) · [#8](https://github.com/project-openan/integration-test/issues/8) · [#9](https://github.com/project-openan/integration-test/issues/9) | Version milestone: `26-winter`
 > Archive path: `docs/plans/26-winter/`
 
@@ -44,7 +44,7 @@ Verify that the Registry Center (`registry-center`) delivers the six 26-winter c
 | Knowledge graph API contract | `registry-center/knowledge-graph-openapi.yaml` |
 | Transport/runtime policies | `registry-center/docs/transport-runtime.md`, `registry-center/etc/conf/server.conf.example`, `registry-center/etc/conf/server.properties` |
 | Management frontend | `registry-center/registry-center-web/README.md`, `registry-center/registry-center-web/plugin.manifest.js` |
-| Case table | [`testcases-registry-center.csv`](testcases-registry-center.csv) (47 cases) |
+| Case table | [`testcases-registry-center.csv`](testcases-registry-center.csv) (55 cases) |
 | Deployment contract | `openan-installation` online Helm / offline compose lines |
 
 ---
@@ -99,14 +99,25 @@ Aligned with Framework §10; applicable to this feature:
 
 ### 3.4 Automation Strategy
 
-- The **47 cases are designed; automation is in flight** with a target date of 2026-12-05 (`e2e/registry-center/` and `e2e-frontend/`). No case is reported as automated today, so the CSV `Automated Test` column is intentionally empty — and no case-count or percentage automation claim holds against the repository. The three missing-surface probes (`third-party-db-005`, `knowledge-graph-007`, `mgmt-frontend-007`) are marked `Automatable=Yes` with `probe_type:missing_surface` in their `Notes` (see §10 R-2, R-3, R-5).
-- `execution` label layering: `smoke` (13 cases — deployment readiness and core paths, PR gate) / `full` (34 cases, Daily). No `slow` cases in this table.
+- The **55 cases are designed; automation is in flight** with a target date of 2026-12-05 (`e2e/registry-center/` and `e2e-frontend/`). No case is reported as automated today, so the CSV `Automated Test` column is intentionally empty — and no case-count or percentage automation claim holds against the repository. The three missing-surface probes (`third-party-db-005`, `knowledge-graph-007`, `mgmt-frontend-007`) are marked `Automatable=Yes` with `probe_type:missing_surface` in their `Notes` (see §10 R-2, R-3, R-5).
+- `execution` label layering: `smoke` (14 cases — deployment readiness and core paths, PR gate) / `full` (41 cases, Daily). No `slow` cases in this table.
 - Backend automation lives in `e2e/registry-center/` (`test_db_adaptation.py`, `test_third_party_db.py`, `test_heartbeat.py`, `test_knowledge_graph.py`, `test_semantic_search.py`); UI automation lives in `e2e-frontend/` as Playwright specs (`test-registry-center-mgmt.spec.ts`).
 - Failed cases preserve the scene: service logs (`log/`), DB row dumps, webhook receiver captures, Playwright trace/screenshots.
 
 ---
 
 ## 4. Test Scenarios
+
+### Core business coverage
+
+| Business capability | Acceptance cases |
+|---|---|
+| Register, verify and maintain AgentCards | `trusted-registration-001/002` verify signature readback, update, deregistration and owner boundaries. The `db-adaptation` and `third-party-db` topics verify the storage profiles. |
+| Review and expose the right cards | `mgmt-frontend-002/004` cover the reviewer and history views. `review-lifecycle-001` covers reject, owner correction, resubmission, reapproval and deprecation, with public exact and semantic discovery agreeing with the review state. |
+| Discover by identity, intent or layer | `semantic-search-001/002/003/004/005/006` cover published filtering, layer and query validation across discovery paths. |
+| Monitor liveness and reconcile changes | `heartbeat-001/002/004/009` cover liveness and history. `heartbeat-003/005/010` cover subscriptions, filtered delivery and catch-up after callback failure. |
+| Maintain knowledge graph data in deployments that enable it | `knowledge-graph-001/002/003/004/008` cover nodes, relations, view shape, import and export. |
+
 
 | Scenario ID | Scenario Description | Components | Priority | Notes |
 |---------|---------|----------|--------|------|
@@ -140,27 +151,46 @@ Aligned with Framework §10; applicable to this feature:
 
 ### 5.3 Label Dimensions
 
-Every case carries in code: `feature` (`registry-center`), `environment` (`with-workload-cluster` for 34 deployed-service cases, `docker-compose` for 13 local-only cases), `components` (from the CSV `Component Deps` column: `registry-center` for the 9 management-frontend cases, `milvus` for `third-party-db-003/004/005`, `neo4j` for the knowledge-graph cases except `knowledge-graph-006` (graph disabled, `n/a` with a `component_deps_note`), `mockagent` for the broadcast cases `heartbeat-003/005/006`, `llm` for the 6 semantic-search cases, and `n/a` for the pure backend/local-storage cases including every `db-adaptation` row), `priority`, `execution` (`smoke`/`full`), and `skip` (only with an issue link). `language_profile` is `python` for the 38 backend cases and `js` for the 9 Playwright cases.
+Every case carries in code: `feature` (`registry-center`), `environment` (`with-workload-cluster` for 42 deployed-service cases, `docker-compose` for 13 local-only cases), `components` (from the CSV `Component Deps` column: `registry-center` for the 9 management-frontend cases, `milvus` for `third-party-db-003/004/005`, `neo4j` for the knowledge-graph cases except `knowledge-graph-006` (graph disabled, `n/a` with a `component_deps_note`), `mockagent` for the broadcast cases `heartbeat-003/005/006`, `llm` for the 6 semantic-search cases, and `n/a` for the pure backend/local-storage cases including every `db-adaptation` row), `priority`, `execution` (`smoke`/`full`), and `skip` (only with an issue link). `language_profile` is `python` for the 46 backend cases and `js` for the 9 Playwright cases.
 
 ### 5.4 Case Table
 
-Cases are carried in the 16-column CSV archived in the same directory as this plan: [`testcases-registry-center.csv`](testcases-registry-center.csv) — **47 cases**. Automation is not merged yet (target 2026-12-05), so no case is reported as automated and the CSV `Automated Test` column is intentionally empty.
+Cases are carried in the 16-column CSV archived in the same directory as this plan: [`testcases-registry-center.csv`](testcases-registry-center.csv) — **55 cases**. Automation is not merged yet (target 2026-12-05), so no case is reported as automated and the CSV `Automated Test` column is intentionally empty.
 
 | Topic | Issue | Cases | P0 | P1 | P2 | Automated today | Runtime (`environment`) | Automation |
 |---|---|---:|---:|---:|---:|---:|---|---|
 | `db-adaptation` | #3 | 9 | 2 | 6 | 1 | 0 | with-workload-cluster (5), docker-compose (4) | `e2e/registry-center/test_db_adaptation.py` |
 | `third-party-db` | #5 | 6 | 2 | 2 | 2 | 0 | with-workload-cluster (3), docker-compose (3) | `e2e/registry-center/test_third_party_db.py` |
-| `heartbeat` | #6 | 9 | 3 | 2 | 4 | 0 | with-workload-cluster (6), docker-compose (3) | `e2e/registry-center/test_heartbeat.py` |
+| `heartbeat` | #6 | 10 | 3 | 3 | 4 | 0 | with-workload-cluster (7), docker-compose (3) | `e2e/registry-center/test_heartbeat.py` |
 | `knowledge-graph` | #7 | 8 | 2 | 2 | 4 | 0 | with-workload-cluster (8) | `e2e/registry-center/test_knowledge_graph.py` |
 | `mgmt-frontend` | #8 | 9 | 2 | 4 | 3 | 0 | with-workload-cluster (7), docker-compose (2) | `e2e-frontend/test-registry-center-mgmt.spec.ts` |
 | `semantic-search` | #9 | 6 | 2 | 3 | 1 | 0 | with-workload-cluster (5), docker-compose (1) | `e2e/registry-center/test_semantic_search.py` |
-| **Total** | | **47** | **13** | **19** | **15** | **0** | 34 / 13 | 47 cases designed; automation in flight (target 2026-12-05) |
+| `trusted-registration` | #3 | 2 | 1 | 1 | 0 | 0 | with-workload-cluster (2) | Planned identity and signing FIT |
+| `review-lifecycle` | #3 | 1 | 0 | 1 | 0 | 0 | with-workload-cluster (1) | Planned reject, correction, reapproval and deprecation FIT |
+| `integration-api` | #3 | 4 | 0 | 4 | 0 | 0 | with-workload-cluster (4) | Planned independent integration-listener FIT |
+| **Total** | | **55** | **14** | **26** | **15** | **0** | 42 / 13 | 55 cases designed; automation in flight (target 2026-12-05) |
 
 Coverage notes:
+
+- Core identity cases verify public JWK signature validation and ownership checks on card writes. The approval lifecycle covers rejected and deprecated discovery behavior. The new heartbeat case recovers undispatched notifications using the versioned change feed.
 
 - `db-adaptation` carries one row per supported `persistence.mode`: `postgresql` (001, 009), `mysql` (002), `file` (003), `sqlite` (005) and `gauss` (006), and the update half of the issue #3 promise "default AgentCard storage/query/update operations for each supported database type" is now exercised end to end: MySQL in `db-adaptation-002`, file/SQLite in `db-adaptation-008` and PostgreSQL (plus a GaussDB variant) in `db-adaptation-009`. `SQLiteStorage` and `GaussDBStorage` are real `SqlStorageBackend` subclasses registered in `agent_registry/persistence/__init__.py#L83-L88`, so both are exercised end to end, not assumed.
 - Profile-validation negatives (literal secret, missing secret reference, unknown field) are covered once, by `third-party-db-006`; `db-adaptation` therefore spends its rows on supported modes instead of duplicating that negative.
 - Missing-surface probes reclassified in this refresh (3 cases, all P2): `third-party-db-005` (vector similarity ranking), `knowledge-graph-007` (graph-traversal retrieval) and `mgmt-frontend-007` (operations/audit dashboards) are now `Automatable=Yes` with `probe_type:missing_surface` in the CSV `Notes`. Each is a **promised, not shipped** probe: the precondition names the upstream issue and the code evidence, the step set is one probe plus the cleanup, and the expected result is a single deterministic statement that can be automated today (candidate route → 404 while a registered route still answers; or the built app exposes only two views and issues no `/operation-logs` request). The probe is expected to fail the day the promised surface ships, which is the intended regression signal.
+
+#### Main and integration listener coverage
+
+This matrix follows `agent_registry/server.py` and the separate integration app and listener at `13c3e7e`. Use distinct URLs and credentials in deployment tests. Main-port access policies and integration caller roles are separate even though the listeners share registry data.
+
+| Business path | Main `/rest/v1/registry-center` | Integration `/integration/v1` | Case coverage |
+|---|---|---|---|
+| Register and maintain AgentCards | Card CRUD, review and approval, history, Registry JWK | Vendor registration/update/deregistration under caller ownership; sees main-port approval | `trusted-registration-001/002`, `review-lifecycle-001`, `integration-api-001` |
+| Discover published agents | Exact, semantic and layer-aware queries | Exact/list, semantic and layer-aware queries under integration read roles | `semantic-search-001–006`, `integration-api-002` |
+| Liveness and change events | Heartbeats, health/history/SSE, subscriptions and change feed | Role-scoped subscription management and callback delivery | `heartbeat-001–010`, `integration-api-003` |
+| Audit | Management operation logs and review history | `/audit-records` for analytics role | `mgmt-frontend-004/007`, `review-lifecycle-001`, `integration-api-003` |
+| Listener and authentication | Main-port caller roles and card ownership | Listener switch, static Bearer, mTLS, OAuth JWT, introspection and optional token acquisition | `trusted-registration-002`, `integration-api-004` |
+
+Review, heartbeat, change-feed and knowledge-graph routes are mounted on the main port. Integration cases use the routes actually mounted on the integration listener. Registered custom auth providers and deployment-specific combinations remain separate acceptance environments.
 
 ### 5.5 Case Design Requirements
 
@@ -179,6 +209,7 @@ Coverage notes:
 |----|------|
 | Deployment mode | Online Helm (K8s cluster) or offline compose stack, per the modes supported in this release; `with-workload-cluster` cases run against the deployed stack, `docker-compose` cases against a single-host compose stack |
 | Registry endpoint | `https://<host>:5000` (main port; `IP`/`PORT`/`enable_https` in `etc/conf/server.conf`), health probe `GET /health` |
+| Integration endpoint | A separate HTTPS listener on `integration.port` (default 5001), enabled by `integration.enabled=true`, serving `/integration/v1/*`. Allocate a port distinct from other deployed services. |
 | Management frontend | Deployed `/registry/` entry, or standalone `npm run dev` on port 3004 with the Vite proxy `/rest/v1/registry-center → http://127.0.0.1:5000` (`VITE_BACKEND_TARGET` overrides the target) |
 | Cluster / host size | TBD by the Integration Testing WG allocation |
 | Environment provider | Integration Testing WG |
@@ -194,6 +225,7 @@ Coverage notes:
 | Milvus | `etc/conf/db/milvus.json` (`uri`, `version`) + `use_vectordb=true`; collection `agent_card_collection`, 1024-dim embeddings, FLAT/L2 index | `third-party-db-003/004/005` and the vector-only variant of `heartbeat-009` |
 | Neo4j | `persistence.conf`: `neo4j.uri`, `neo4j.username`, `neo4j.password`; `knowledge_graph.enabled=true` | `knowledge-graph` topic (including the bulk import in `knowledge-graph-008`); API answers 404 while disabled |
 | LLM / embedding endpoint | `etc/config/models.yaml` + `api_key_env` secret (or `USE_MOCK_LLM=true` for structure-only runs) | `semantic-search`, `third-party-db-003/005` |
+| IAM and test CA | Controlled HTTPS token, JWKS and introspection endpoints, and fixture client certificates | `integration-api-004` |
 | Webhook receiver | Plain HTTP receiver recording bodies/headers; host listed in `broadcast.callback.allowlist`, `broadcast.allow.http.callbacks=true` | `heartbeat-003/005/006` |
 | Test HTTP receiver | test harness | Records webhook deliveries for the `heartbeat` topic broadcast cases (not an OpenAN component) |
 
@@ -292,6 +324,8 @@ This plan adds the following variables, which must be synchronized to `e2e/.env.
 |------|------|------|------|
 | v0.2 | 2026-11-19 | Integration Testing WG | Previous baseline: this plan and the 40-case FIT table |
 | v0.3 | 2026-12-01 | Integration Testing WG | 26-winter refresh against `registry-center` `13c3e7eaf2`: rewrote `mgmt-frontend-003` for the revised heartbeat monitor (shared StatsBar, inline history, polling fallback), fixed the `mgmt-frontend-002` empty-remark expectation and the `heartbeat-003` HMAC formula, refreshed four stale line references, filled `Component Deps`/`Dev Owner`/`Test Owner`, added 7 cases (40→47), reclassified 3 probes as automatable missing-surface probes, and aligned Totals/priority/automation wording |
+| v0.4 | 2026-12-01 | Integration Testing WG | Add trusted registration, owner isolation, review lifecycle and heartbeat resynchronization cases (47 → 51) |
+| v0.5 | 2026-12-01 | Integration Testing WG | Add cross-listener AgentCard, discovery, subscription/audit and authentication FIT (51 → 55) |
 
 ---
 

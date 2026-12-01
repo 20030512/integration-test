@@ -682,13 +682,13 @@ Milestone,Case Name,Case ID,Module,Component Deps,Requirement Link,Case Type,Pri
 5. The deleted PSOP returns not found and the catalog baseline is unchanged.",Yes,,OpenAN Component WGs,Integration Testing WG,"status:draft;proposed_scenario:true;pending_wg_approval;design_method:Scenario Method;language_profile:python;protocol_primitive:Task-T;environment:online;execution_strategy:full;verification source: orchestration-center/etc/config/role_catalog/spg-v1.json#L1-L5 + orchestration-center/orchestrate/core/catalog_gate.py#L24-L57 + orchestration-center/orchestrate/core/role_generation.py#L129 + orchestration-center/orchestrate/core/model/role_catalog.py#L99-L106 + orchestration-center/orchestrate/runtime/role_resolver.py + orchestration-center/orchestrate/server/frontend_support_server.py#L863-L870;blocked_by:pending WG approval + role-catalog contract (role binding, scope resolution, out-of-catalog failure);automation_mapping:e2e/system-integration/spg-role-execution/test_spg_role_execution.py::test_role_bound_psop_resolves_card_snapshot_and_executes;requirement_gap:no standalone upstream requirement issue, tracked via integration-test#34 and the design documents cited in verification source"
 26-winter,Heartbeat loss degrades and recovers discovery,[SIT-agent-liveness-heartbeat-001],system-integration,registry-center;mockagent;orchestration-center;workflow-exec-engine;a2a-t-sdk,https://github.com/project-openan/integration-test/issues/34,System Test,P2,"1. mockagent reports heartbeats with the default interval and the registry trusts its proxy identity CN
 2. The registry heartbeat interval, failure threshold, grace window, and sweep window are known
-3. The hide.unhealthy.results behavior is known
+3. Prepare two isolated registry profiles using the same fixture card and valid identity, with heartbeat.hide.unhealthy.results enabled and disabled respectively. Disable offline TTL cleanup and set the wait budget from the heartbeat interval, grace, failure threshold and sweep interval
 4. USE_MOCK_LLM=true","1. Let mockagent report heartbeats and record its registry health (see result 1)
 2. Block only this card's heartbeat POSTs beyond the failure threshold while keeping its Task-T endpoint reachable and record the health transition (see result 2)
 3. Query discovery with hide.unhealthy.results enabled and disabled (see result 3)
 4. Enable discovery filtering and attempt fresh center dispatch after verifying the offline card is excluded from registry results (see result 4)
-5. Run a completed S1 execution while the card is suspect and verify it is not misjudged (see result 5)
-6. Restore heartbeats and replay discovery and dispatch (see result 6)
+5. Re-read the immutable S1 execution completed before heartbeat injection while the card is suspect (see result 5)
+6. Restore heartbeats, wait for a fresh registry receipt, then repeat discovery and dispatch (see result 6)
 7. Cleanup: restore the heartbeat configuration and the registry baseline (see result 7)","1. The card becomes healthy and discoverable.
 2. Health migrates to suspect and then to offline after the threshold, and the transition is recorded.
 3. Discovery hides the unhealthy card while hide.unhealthy.results is enabled and returns it when the option is disabled.

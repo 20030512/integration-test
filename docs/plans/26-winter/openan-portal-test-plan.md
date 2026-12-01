@@ -1,6 +1,6 @@
 # openan-portal (Unified Web Framework, Pluggable Portal) Test Plan
 
-> Version: v0.3 | Date: 2026-12-01 | Author: Integration Testing WG | Review status: Pending review
+> Version: v0.4 | Date: 2026-12-01 | Author: Integration Testing WG | Review status: Pending review
 > Related feature proposal: [orchestration-center#77](https://github.com/project-openan/orchestration-center/issues/77) | Tracking issue: [integration-test#12](https://github.com/project-openan/integration-test/issues/12) | Version milestone: `26-winter`
 > Component repository: `openan-portal` (npm workspace root package name `openan-website`)
 > Archive path: `docs/plans/26-winter/` (merged via PR after review approval)
@@ -12,6 +12,7 @@
 | v0.1 | 2026-11-19 | Integration Testing WG | Initial plan and 28-case table for the `26-winter` window |
 | v0.2 | 2026-11-23 | Integration Testing WG | Case-table review pass (53 lines changed); the source commit did not bump the version or the date |
 | v0.3 | 2026-12-01 | Integration Testing WG | Refresh to `openan-portal@b30ab74905`: navigation baseline 5 flat + 3 group / 10 leaves / 8 buttons, 5 stale navigation cases rewritten, 9 cases added (28 → 37), plugin deadline 15 s → 60 s, observation-center bundle 1.0.0 → 1.19.5, plan-level scope/risk/totals refresh |
+| v0.4 | 2026-12-01 | Integration Testing WG | Add execution replay and statistics acceptance for the `ef207f0` source baseline (37 → 40 cases), including two product gaps to clear before acceptance |
 
 ---
 
@@ -21,7 +22,7 @@
 
 Verify that `openan-portal` delivers the unified, pluggable web framework committed for the `26-winter` release and meets the Feature Integration Test (FIT) entry and exit criteria. The plan covers three integration surfaces: the portal shell itself (navigation, authentication, theming, i18n), the mounting of the independent Registry Center and Orchestration Center frontends as sub-applications, and the plugin registration mechanism plus its extension points (including onboarding a sample extension such as Skill Center).
 
-The portal is the only user-facing entry of the release, so a defect here is visible as a release-level failure even when the backend components are healthy. Every case therefore asserts the integration contract between the shell and a deployed component (HTTP status of the API the page calls, URL/route resolution, DOM readiness of the mounted sub-app, session behavior), not the internal correctness of a sub-application.
+The portal is the only user-facing entry of the release, so a defect here is visible as a release-level failure even when the backend components are healthy. Shell cases assert the integration contract through API responses, route resolution, DOM readiness and session behavior. Execution Center cases assert how the portal replays and aggregates records read from the deployed Orchestration Center.
 
 ### 1.2 Scope
 
@@ -31,6 +32,7 @@ The portal is the only user-facing entry of the release, so a defect here is vis
 - Theme and language state as framework-level capabilities, including persistence across reloads and propagation to mounted sub-applications
 - Sub-application mounting: the Registry Center frontend at `/registry` and the Orchestration Center frontend at `/orchestration`, their data paths through the portal's API gateway, deep-link/bookmark behavior, instance release on a route change, failure isolation of a failing sub-app API, and one shared session across sub-apps
 - Plugin registration mechanism: manifest contract, navigation generation from manifest `menu[].order` (5 flat + 3 group buttons / 10 menu leaves at the 2026-12-01 baseline, re-derived from the enabled manifests at run time), grouped menus with the "Parent > Child" breadcrumb, runtime enable/disable of single- and multi-menu plugins with blocked direct access to a disabled route, named-export (`componentExport`) route mounting, rejection of invalid or conflicting manifests, declared manifest permissions, load-time refresh/navigation races, plugin failure isolation, the default plugin load deadline (60 s), the release-time artifact validation gate (`npm run plugins:validate`) with byte-level consistency of the served artifacts, and delivery of the observation runtime data asset
+- Execution Center node replay with task-level attribution and execution statistics on fixed center records
 - Onboarding a sample extension plugin (Skill Center source plugin) and its iframe mount + language-forwarding contract
 
 **Out of scope**:
@@ -38,7 +40,7 @@ The portal is the only user-facing entry of the release, so a defect here is vis
 - Boundary conditions of individual shell functions (covered by `openan-portal` unit tests under `tests/`, Vitest)
 - Pure UI layout and styling (no assertions on colors, spacing, or animation; Framework §5.2 excludes it)
 - Business flows inside the sub-applications (workflow authoring/execution, agent registration review) — owned by the `registry-center` and `orchestration-center` FIT tables
-- Business operations inside the `execution-center` and `observation-center` plugin bodies (workflow modes, interaction topology, collaboration-task tabs) — this table only asserts their shell integration contract: manifest, navigation (including grouped menus and breadcrumbs), route mounting (including `componentExport`), asset delivery and enable/disable
+- Additional Execution Center workflows such as workflow modes and interaction topology, and business workflows inside Observation Center such as collaboration-task tabs
 - LLM-dependent behavior; no case asserts model-generated text
 - Large-scale performance, long-duration stability and security testing (specialized test plans)
 
@@ -65,7 +67,7 @@ The portal is the only user-facing entry of the release, so a defect here is vis
 | `feature.slug` | `web-portal` | `openan-portal` | Module directory and repository name; case IDs follow the module value |
 | Repository to create | `web-portal` (not yet created at issue handover) | `openan-portal` | The framework shell, the SDK, the plugin directory and the deployment templates all live in `openan-portal` |
 | Milestone | `26-winter` | `26-winter` | unchanged |
-| Requirement link per case | — | `https://github.com/project-openan/orchestration-center/issues/77;https://github.com/project-openan/integration-test/issues/12` | identical in the 28 baseline rows; the 10 rows added in v0.3 link the capability source first (`openan-portal#6` for execution-center, `openan-portal` PR #96 for the observation plugin, PR #101 for grouped menus/breadcrumbs) plus issue #12, and record a `requirement_gap` in `Notes` when no separate upstream issue exists |
+| Requirement link per case | — | `https://github.com/project-openan/orchestration-center/issues/77;https://github.com/project-openan/integration-test/issues/12` | identical in the 28 baseline rows; the rows added from v0.3 link the capability source first (`openan-portal#6` for execution-center, `openan-portal` PR #96 for the observation plugin, PR #101 for grouped menus/breadcrumbs) plus issue #12, and record a `requirement_gap` in `Notes` when no separate upstream issue exists |
 
 ---
 
@@ -81,7 +83,7 @@ The portal is the only user-facing entry of the release, so a defect here is vis
 | Source plugins (build-time) | `openan-portal/plugins/*` | workspace | FIT (registry) | `execution-center` 0.2.4 (`/execution` order 3 and `/execution-stats` order 4, both in group Execution Center), `skill-center` (order 6); `hello-portal` and the source `orchestration-center` are disabled by `plugins/plugin-overrides.json` |
 | Test target runtime | portal nginx entry (unprivileged nginx, port 8080) | `<tag>` | FIT (UI) | Renders `default.conf.template` with `REGISTRY_URL` / `BACKEND_URL` / `OBSERVATION_URL` |
 
-**Objects explicitly not under test:** `observation-center`, `virtual-showroom`, `an-ontology`, `scenario-showcase` and `execution-center` are exercised only as registration/navigation data (their manifests must load, their nav entries must appear, their routes must mount); the three menu groups (`Execution Center`, `Observation Center`, `AN Ontology`) also prove grouped-menu and breadcrumb rendering, and `observation-center` proves the `componentExport` named-export route. Their business behavior belongs to their own FIT tables.
+The bundled `observation-center`, `virtual-showroom`, `an-ontology` and `scenario-showcase` plugins provide registration, navigation and mounting coverage. The three menu groups exercise grouped navigation and breadcrumbs. Observation Center also exercises the `componentExport` route and runtime asset delivery. Execution Center has its own node replay and statistics rows in this table.
 
 ---
 
@@ -91,7 +93,7 @@ The portal is the only user-facing entry of the release, so a defect here is vis
 
 | Layer | Executor | Scope |
 |------|--------|-------|
-| FIT | Portal WG | Shell ↔ sub-app integration, plugin registration contract, routing/session/i18n correctness on the deployed stack |
+| FIT | Portal WG | Shell ↔ sub-app integration, plugin registration, routing, sessions, i18n, execution replay and statistics on the deployed stack |
 | SIT | Integration Testing WG | Release-level combinations (portal + registry + orchestration + installation modes) on RC builds |
 
 ### 3.2 Test Types
@@ -120,9 +122,9 @@ Aligned with Framework §10; applicable to this feature:
 
 ### 3.4 Automation Strategy
 
-- All 37 cases are designed and automatable (`Automatable=Yes`, `language_profile:js`); automation is still in flight — `e2e-frontend/openan-portal/` carries only `.gitkeep` at this revision, so the CSV `Automated Test` column is intentionally empty and no "already automated" claim is made. UI automation lands in `e2e-frontend/openan-portal/` (target 2026-12-04 per §9).
+- All 40 cases are designed and automatable (`Automatable=Yes`, `language_profile:js`); automation is still in flight — `e2e-frontend/openan-portal/` carries only `.gitkeep` at this revision, so the CSV `Automated Test` column is intentionally empty and no "already automated" claim is made. UI automation lands in `e2e-frontend/openan-portal/` (target 2026-12-04 per §9).
 - Code location: `e2e-frontend/openan-portal/` with one spec per topic — `test-portal-shell.spec.ts`, `test-subapp-mount.spec.ts`, `test-plugin-registry.spec.ts`; helpers (API fixture client, login, plugin-manifest reader) under `e2e-frontend/openan-portal/fixtures/`.
-- `execution` label layering: `smoke` (8 cases, PR gate) / `full` (29 cases, Daily) — every P0 core acceptance case uses `smoke`; the two P0 failure-isolation cases (`subapp-mount-007`, `plugin-registry-007`), the 60 s deadline case (`plugin-registry-012`) and ordinary UI P1/P2 use `full`, while the cheap API gates (`plugin-registry-013`, `subapp-mount-013`) stay in `smoke`.
+- `execution` label layering: `smoke` (9 cases, PR gate) / `full` (31 cases, Daily) — every P0 core acceptance case uses `smoke`; the two P0 failure-isolation cases (`subapp-mount-007`, `plugin-registry-007`), the 60 s deadline case (`plugin-registry-012`) and ordinary UI P1/P2 use `full`, while the cheap API gates (`plugin-registry-013`, `subapp-mount-013`) stay in `smoke`.
 - Labels per case: `feature=openan-portal`, `environment=with-workload-cluster`, `components` (from `Component Deps`), `priority`, `execution`. Any temporary skip must reference an issue.
 - On failure the scene is preserved: Playwright trace, screenshot, console log, network log (HAR) and the captured API responses.
 
@@ -148,7 +150,7 @@ Aligned with Framework §10; applicable to this feature:
 
 ### 5.1 Numbering Rules
 
-- FIT cases: `[FIT-openan-portal-<topic>-<NNN>]`, topics `portal-shell`, `subapp-mount`, `plugin-registry` (9 / 13 / 15 cases, continuous from 001)
+- FIT cases: `[FIT-openan-portal-<topic>-<NNN>]`, topics `portal-shell`, `subapp-mount`, `plugin-registry`, `execution-replay` and `execution-statistics` (9 / 13 / 15 / 1 / 2 cases, continuous from 001)
 - SIT cases for this feature will use `SIT-portal-<NNN>` and belong to the release test plan
 - Automation mapping: `test-portal-shell.spec.ts` (portal-shell), `test-subapp-mount.spec.ts` (subapp-mount), `test-plugin-registry.spec.ts` (plugin-registry)
 
@@ -156,8 +158,8 @@ Aligned with Framework §10; applicable to this feature:
 
 | Priority | Definition | Pass Rate Requirement |
 |--------|------|-----------|
-| P0 | Blocks the portal entry or the core mounted-sub-app path (8 cases) | 100% (TRR entry and release gate) |
-| P1 | Major shell capability or sub-app navigation impaired, workaround exists (21 cases) | 100% |
+| P0 | Blocks the portal entry or the core mounted-sub-app path (9 cases) | 100% (TRR entry and release gate) |
+| P1 | Major shell capability or sub-app navigation impaired, workaround exists (23 cases) | 100% |
 | P2 | General scenarios and business negatives (8 cases) | ≥80% |
 
 ### 5.3 Label Dimensions
@@ -166,7 +168,9 @@ Every case must carry the full set of labels in code: `feature=openan-portal`, `
 
 ### 5.4 Case Table
 
-Cases are carried in the 16-column CSV archived in the same directory: [`testcases-openan-portal.csv`](testcases-openan-portal.csv) — **37 cases** total: `portal-shell` 9, `subapp-mount` 13, `plugin-registry` 15; priority split P0 8 / P1 21 / P2 8; case-type split Functional 28 / Exception 9. The runtime navigation baseline for every navigation assertion is **5 flat + 3 group buttons / 10 menu leaves / 8 buttons** (`openan-portal@b30ab74905`, 2026-12-01): a case derives the button/leaf set from the enabled manifests and re-baselines the expected numbers only when a manifest changes, so a stale flat count cannot silently pass. P0/P1 rows all carry the tracking issue link for requirement traceability; the five navigation cases rewritten in v0.3 and the new navigation cases repeat the baseline at the end of their `Notes`. Every row ends with a cleanup step that also asserts the restored state (session cleared, fixture AgentCard deleted and re-queried as 404, plugin re-enabled, interception removed).
+Cases are carried in the 16-column CSV archived in the same directory: [`testcases-openan-portal.csv`](testcases-openan-portal.csv) — **40 cases** total: `portal-shell` 9, `subapp-mount` 13, `plugin-registry` 15, `execution-replay` 1 and `execution-statistics` 2; priority split P0 9 / P1 23 / P2 8; case-type split Functional 30 / Exception 10. The runtime navigation baseline for every navigation assertion is **5 flat + 3 group buttons / 10 menu leaves / 8 buttons** (`openan-portal@b30ab74905`, 2026-12-01): a case derives the button/leaf set from the enabled manifests and re-baselines the expected numbers only when a manifest changes, so a stale flat count cannot silently pass. P0/P1 rows all carry the tracking issue link for requirement traceability; the five navigation cases rewritten in v0.3 and the new navigation cases repeat the baseline at the end of their `Notes`. Every row ends with a cleanup step that also asserts the restored state (session cleared, fixture AgentCard deleted and re-queried as 404, plugin re-enabled, interception removed).
+
+The execution replay fixture uses center-issued details, including final task summaries, stable task attribution and incomplete history. Its gate remains pending the portal adapter. The stopped-status statistics case similarly remains pending a status aggregation fix. Record the portal release that resolves each gap before reporting either case as passed.
 
 ### 5.5 Case Design Requirements
 
@@ -294,7 +298,7 @@ Dates are targets for the `26-winter` window and will be confirmed with the Inte
 | Deliverable | Archive Path |
 |--------|---------|
 | Test plan (this document) | `docs/plans/26-winter/openan-portal-test-plan.md` |
-| Case table CSV (37 cases) | `docs/plans/26-winter/testcases-openan-portal.csv` |
+| Case table CSV (40 cases) | `docs/plans/26-winter/testcases-openan-portal.csv` |
 | Test code (Playwright, `language_profile:js`) | `e2e-frontend/openan-portal/` |
 | Test report | `docs/reports/26-winter/` (template: [test-report-template.md](../../templates/test-report-template.md)) |
 
