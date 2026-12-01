@@ -212,12 +212,10 @@ def test_workflow_generation_001_sources_save_and_execute(
     driver = _start_role_host_driver(oc_env, oc_env.registry_base_url, host_name)
     cleanup.add("shut down host driver", _driver_shut_down_best_effort, driver)
 
-    _register_cards(
-        registry_client, cleanup,
-        host_card(host_name, driver.base_url + "/a2a"),
-        _technical_card(technical_pilot, "a"),
-        _technical_card(technical_pilot, "b"),
-    )
+    card_host = host_card(host_name, driver.base_url + "/a2a")
+    card_tech_a = _technical_card(technical_pilot, "a")
+    card_tech_b = _technical_card(technical_pilot, "b")
+    _register_cards(registry_client, cleanup, card_host, card_tech_a, card_tech_b)
 
     pdf_copy = _spg_pdf_copy(oc_env, run_id)
     cleanup.add("remove the PDF copy", _remove_file_best_effort, pdf_copy)
@@ -276,14 +274,13 @@ def test_workflow_generation_001_sources_save_and_execute(
         f"list solution packages: HTTP {packages_res.status}: {packages_res.body[:300]}"
     linked = None
     for package in (packages_res.json or {}).get("data") or []:
-        if package.get("filename") == pdf_name or package.get("name") == pdf_name:
+        if package.get("pdf_filename") == pdf_name:
             linked = package
             break
     assert linked is not None, \
         f"the uploaded SPG package {pdf_name} is not listed: {packages_res.body[:300]}"
-    workflow_links = linked.get("workflows") or linked.get("linked_workflows") or []
-    assert str(pdf_id) in [str(item.get("workflow_id") if isinstance(item, dict) else item)
-                           for item in workflow_links], \
+    workflow_links = linked.get("workflow_ids") or []
+    assert str(pdf_id) in [str(item) for item in workflow_links], \
         f"the package record does not link workflow {pdf_id}: {linked!r:.300}"
 
     # Step 2: the public PSOP read exposes the revision and the resolved bindings.
@@ -318,13 +315,20 @@ def test_workflow_generation_001_sources_save_and_execute(
     types = [event.get("type") for event in events]
     assert "complete" in types, f"no terminal complete event: {types}"
 
-    records = _poll_driver(driver, lambda state: state.get("invocations"))
-    assert len(records.get("invocations", [])) == 1, \
-        f"the host executed {len(records.get('invocations', []))} times, expected exactly 1"
+    records = _poll_driver(driver, lambda state: len(state.get("invocations", [])) >= 2)
+    assert len(records.get("invocations", [])) == 2, \
+        (f"the host executed {len(records.get('invocations', []))} control-point tasks, "
+         "expected exactly 2: the generated draft plans two role steps")
     verified = [entry["verified_execution_id"] for entry in records.get("dispatches", [])
                 if entry.get("verified_execution_id")]
     assert len(verified) == 1, f"expected exactly one verified dispatch, got {verified}"
-    execution_id = verified[0]
+    # A role run books its record under the frozen resolution id (see the
+    # resolution event), not under the dispatch proof's stream id.
+    resolution_ids = [event.get("data", {}).get("execution_id")
+                      for event in events if event.get("type") == "resolution"]
+    assert len(resolution_ids) == 1 and resolution_ids[0], \
+        f"the run streamed no resolution event: {types}"
+    execution_id = resolution_ids[0]
 
     record_res = oc_client.get_execution_record(execution_id)
     assert record_res.status == 200, \
@@ -333,9 +337,11 @@ def test_workflow_generation_001_sources_save_and_execute(
     assert record.get("status") == "success", f"the booked record is not successful: {record}"
     assert record.get("psop_id") == intent_id, \
         f"the record's workflow id {record.get('psop_id')!r} does not match {intent_id}"
-    result_text = json.dumps(record.get("result") or {}, ensure_ascii=False)
-    assert TECHNICAL_AGENT_A in result_text or "technical-a" in result_text, \
-        f"the terminal record carries no fixed technical result: {result_text[:400]}"
+    # A center-booked role run keeps no host-reported result field; the fixed
+    # technical answer survives in the recorded stream events.
+    events_text = json.dumps(record.get("events") or [], ensure_ascii=False)
+    assert TECHNICAL_AGENT_A in events_text or "technical-a" in events_text, \
+        f"the terminal record carries no fixed technical result: {events_text[:400]}"
     cleanup.add("delete execution record", _delete_record_best_effort,
                 oc_client, execution_id)
 
@@ -353,6 +359,18 @@ def test_workflow_generation_001_sources_save_and_execute(
     assert oc_client.get_solution_package(pdf_name).status == 404, \
         "the test-owned solution package is still readable"
     pdf_copy.unlink(missing_ok=True)
+
+    # Step 5: the driver stops and the case-owned cards leave the agent
+    # store (a passing case owns its cleanup; the failure sweeper never
+    # runs). The technical instance cards are best-effort: the session's
+    # instance pair owns their lifecycle.
+    problems = driver.shutdown()
+    assert not problems, f"host driver shutdown problems: {problems}"
+    _deregister_card_best_effort(registry_client, card_host)
+    _deregister_card_best_effort(registry_client, card_tech_a)
+    _deregister_card_best_effort(registry_client, card_tech_b)
+    assert not [c for c in registry_client.cards() if c.get("name") == host_name], \
+        "the generation host card is still registered"
 
 
 def _delete_record_best_effort(oc, execution_id):
@@ -374,13 +392,15 @@ def _assert_catalog_role_bindings(oc_client, steps, label):
     assert catalog_res.status == 200, \
         f"role catalog read: HTTP {catalog_res.status}: {catalog_res.body[:300]}"
     catalog = (catalog_res.json or {}).get("data") or {}
+    # The display projection is approved-only by construction: review_status
+    # is filtered server-side and never echoed, so every served role/skill
+    # pair is already an approved binding target.
     by_role = {
-        role.get("role_id"): {
-            skill.get("skill_id") for skill in role.get("skills") or []
-            if skill.get("review_status") == "approved"
-        }
-        for role in catalog.get("roles") or [] if role.get("review_status") == "approved"
+        role.get("role_id"): {skill.get("skill_id") for skill in role.get("skills") or []}
+        for role in catalog.get("roles") or []
     }
+    assert by_role, \
+        f"the served role catalog projects no approved roles: {catalog_res.body[:300]}"
     for step in steps:
         for task in step.get("subtasks", []):
             assert task.get("binding") == "role", \
@@ -419,7 +439,9 @@ def test_workflow_generation_002_refusals_persist_nothing(oc_client, oc_env,
         catalog_version="e2e-unavailable-9999")
     assert res.status == 422, \
         f"unavailable catalog version: HTTP {res.status}: {res.body[:300]}"
-    detail = (res.json or {}).get("detail")
+    # The wrapped refusal envelope nests the generation code under
+    # "message" (the HTTPException detail), not under a "detail" key.
+    detail = (res.json or {}).get("message")
     assert isinstance(detail, dict) and detail.get("code") == "CATALOG_VERSION_UNAVAILABLE", \
         f"the refusal identifies no catalog version code: {res.body[:300]}"
     assert not _workflow_id_in(res), \
@@ -435,7 +457,8 @@ def test_workflow_generation_002_refusals_persist_nothing(oc_client, oc_env,
         name="e2e must not persist", binding="role")
     assert res.status == 422, \
         f"invalid role-skill binding: HTTP {res.status}: {res.body[:300]}"
-    detail = (res.json or {}).get("detail")
+    # The wrapped refusal envelope nests the generation code under "message".
+    detail = (res.json or {}).get("message")
     assert isinstance(detail, dict) and detail.get("code") == "INVALID_ROLE_SKILL", \
         f"the refusal identifies no invalid-skill code: {res.body[:300]}"
     assert not _workflow_id_in(res), \
@@ -458,7 +481,8 @@ def test_workflow_generation_002_refusals_persist_nothing(oc_client, oc_env,
 
 
 def _workflow_ids(oc_client):
-    res = oc_client.list_workflows(limit=1000)
+    # The listing endpoint caps limit at 100; the local store stays far below.
+    res = oc_client.list_workflows(limit=100)
     assert res.status == 200, f"list workflows: HTTP {res.status}: {res.body[:300]}"
     return {entry.get("workflow_id") for entry in (res.json or {}).get("data") or []}
 

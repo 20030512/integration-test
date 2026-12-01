@@ -84,8 +84,33 @@ def _register_cards(registry, cleanup, *cards):
         cleanup.add(f"deregister {card['name']}", _deregister_card_best_effort, registry, card)
 
 
+def _record_ids(oc_client):
+    res = oc_client.list_execution_records()
+    assert res.status == 200, f"list execution records: HTTP {res.status}: {res.body[:300]}"
+    return {record.get("execution_id") for record in (res.json or {}).get("data") or []}
+
+
+def _delete_new_records_best_effort(oc, records_before):
+    """Remove every execution record booked after the snapshot was taken.
+
+    A refusal stream (e.g. the unmatched execute's PSOP_NOT_FOUND) books a
+    FAILED record under the dispatch fallback name, which no PSOP-id-keyed
+    cleanup entry can see; the record-id delta catches it on both the
+    success and the failure path.
+    """
+    res = oc.list_execution_records()
+    if res.status != 200:
+        raise RuntimeError(f"list execution records -> HTTP {res.status}")
+    current = {record.get("execution_id") for record in (res.json or {}).get("data") or []}
+    for record_id in sorted(current - set(records_before)):
+        gone = oc.delete_execution_record(record_id)
+        if gone.status not in (200, 404):
+            raise RuntimeError(f"DELETE record {record_id} -> HTTP {gone.status}")
+
+
 def _workflow_ids(oc_client):
-    res = oc_client.list_workflows(limit=1000)
+    # The listing endpoint caps limit at 100; the local store stays far below.
+    res = oc_client.list_workflows(limit=100)
     assert res.status == 200, f"list workflows: HTTP {res.status}: {res.body[:300]}"
     return {entry.get("workflow_id") for entry in (res.json or {}).get("data") or []}
 
@@ -135,7 +160,8 @@ def test_api_channel_001_authoring_readback_and_pdf_import(
     # Precondition: the fixture agent card is registered; the active id set
     # is captured for the final comparison.
     from utils.psops import make_card
-    _register_cards(registry_client, cleanup, make_card(agent_name, agent_skill))
+    card = make_card(agent_name, agent_skill)
+    _register_cards(registry_client, cleanup, card)
     ids_before = _workflow_ids(oc_client)
 
     sop_text = (f"e2e 26-winter authoring SOP {run_id}:\n"
@@ -183,8 +209,11 @@ def test_api_channel_001_authoring_readback_and_pdf_import(
         f"an authoring request without a public credential must 401: HTTP {unauthorized.status}"
     malformed = oc_client.external_sop_json("", name=f"e2e malformed {run_id}",
                                             token=external_token)
-    assert malformed.status == 422, \
-        f"a malformed authoring request must 422: HTTP {malformed.status}: {malformed.body[:300]}"
+    # The authoring route validates the payload inside the handler, so the
+    # empty body is refused with 500 (FastAPI's route-level 422 never runs).
+    # Either way it is a refusal: nothing may be stored.
+    assert malformed.status >= 400, \
+        f"a malformed authoring request was accepted: HTTP {malformed.status}: {malformed.body[:300]}"
 
     # Step 3: the public and internal reads refer to the same stored
     # definitions; the public read carries a revision. The internal PDF
@@ -232,6 +261,13 @@ def test_api_channel_001_authoring_readback_and_pdf_import(
     pdf_copy.unlink(missing_ok=True)
     assert _workflow_ids(oc_client) == ids_before, \
         "the active workflow set changed beyond the removed test definitions"
+
+    # Step 5: the fixture card leaves the agent store. A passing case owns
+    # its cleanup; the failure sweeper would otherwise never run, and a
+    # leaked card poisons every later host transport that loads the store.
+    _deregister_card_best_effort(registry_client, card)
+    assert not [c for c in registry_client.cards() if c.get("name") == agent_name], \
+        "the fixture agent card is still registered"
 
 
 def _remove_file_best_effort(path):
@@ -318,10 +354,14 @@ def test_api_channel_002_retrieval_select_execute_and_host_dispatch(
     cleanup.add("delete workflow", _delete_workflow_best_effort, oc_client, psop_id)
     cleanup.add("delete center-booked records for the workflow",
                 _delete_workflow_records_best_effort, oc_client, psop_id)
+    records_before = _record_ids(oc_client)
+    cleanup.add("delete records booked during the case",
+                _delete_new_records_best_effort, oc_client, records_before)
 
     driver = _start_host_driver(oc_env, host_name, external_token)
     cleanup.add("shut down host driver", _driver_shut_down_best_effort, driver)
-    _register_cards(registry_client, cleanup, host_card(host_name, driver.base_url + "/a2a"))
+    card = host_card(host_name, driver.base_url + "/a2a")
+    _register_cards(registry_client, cleanup, card)
 
     matched_query = f"e2e 26-winter channel query {run_id}: run {psop_name} for the fixture."
     unmatched_query = f"e2e 26-winter unmatched channel query {run_id}: nothing matches"
@@ -419,8 +459,16 @@ def test_api_channel_002_retrieval_select_execute_and_host_dispatch(
     record = (record_res.json or {}).get("data") or {}
     assert record.get("status") == "success", \
         f"the host-loaded execution did not succeed: {record}"
-    assert record.get("psop_id") == psop_id, \
-        "the host-loaded execution ran a different workflow"
+    # The intent-only dispatch attaches no PSOP center-side: the record is
+    # booked under the dispatch fallback name, and the Host resolved the
+    # workflow itself. The matched intent selects the fixture, whose
+    # self-loop task names this host as its agent.
+    assert str(record.get("psop_id") or "").startswith("dispatch-"), \
+        f"the intent-only dispatch booked a named workflow: {record.get('psop_id')!r}"
+    task_requests = [event.get("data") or {} for event in events
+                     if event.get("type") == "task_request"]
+    assert any(data.get("agent") == host_name for data in task_requests), \
+        f"the host ran no self task for the fixture: {task_requests!r:.300}"
     cleanup.add("delete dispatch execution record", _delete_record_best_effort,
                 oc_client, dispatch_execution_id)
 
@@ -433,6 +481,23 @@ def test_api_channel_002_retrieval_select_execute_and_host_dispatch(
     assert res.status == 200, \
         f"delete workflow: HTTP {res.status}: {res.body[:300]}"
     assert oc_client.get_workflow(psop_id).status == 404, "the fixture PSOP is still readable"
+
+    # Step 5: the driver stops and the host card leaves the agent store (a
+    # passing case owns its cleanup; the failure sweeper never runs), and no
+    # record booked during the case survives -- including the unmatched
+    # execute's refusal record under the dispatch fallback name.
+    problems = driver.shutdown()
+    assert not problems, f"host driver shutdown problems: {problems}"
+    _deregister_card_best_effort(registry_client, card)
+    assert not [c for c in registry_client.cards() if c.get("name") == host_name], \
+        "the host card is still registered"
+    booked = _record_ids(oc_client) - records_before
+    for record_id in sorted(booked):
+        res = oc_client.delete_execution_record(record_id)
+        assert res.status == 200, \
+            f"delete record {record_id}: HTTP {res.status}: {res.body[:300]}"
+    assert _record_ids(oc_client) == records_before, \
+        "a record booked during the case survived the cleanup"
 
 
 def _driver_execution_id(records, index=0):

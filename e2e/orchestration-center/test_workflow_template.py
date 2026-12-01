@@ -146,7 +146,7 @@ def test_workflow_template_001_import_edit_save_and_immutable_source(
         f"delete the saved copy: HTTP {res.status}: {res.body[:300]}"
     assert oc_client.external_get_psop(saved_id, token=external_token).status == 404, \
         "the deleted saved copy is still readable in detail"
-    listing = oc_client.list_workflows(limit=1000)
+    listing = oc_client.list_workflows(limit=100)
     assert listing.status == 200, f"list workflows: HTTP {listing.status}"
     listed_ids = {entry.get("workflow_id") for entry in (listing.json or {}).get("data") or []}
     assert saved_id not in listed_ids, "the deleted saved copy is still listed"

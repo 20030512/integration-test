@@ -173,6 +173,22 @@ def build_agent_card(host_name: str, port: int):
     return card
 
 
+def _mapped_role_binding(role_execution, request):
+    """The frozen instance binding for one role task, or None for plain tasks.
+
+    ``binding_for`` answers the resolved binding of the task the callback
+    names; a LookupError means the callback never registered a task mapping
+    (the bridge gates those earlier), and None means the task was never
+    role-bound. Both leave the fixed reply in place.
+    """
+    if role_execution is None:
+        return None
+    try:
+        return role_execution.binding_for(request)
+    except LookupError:
+        return None
+
+
 async def main_async(args: argparse.Namespace) -> dict:
     from a2a.types import TaskState
     from fastapi import FastAPI, Request
@@ -208,6 +224,8 @@ async def main_async(args: argparse.Namespace) -> dict:
     )
 
     def control_point_factory(context: ControlPointContext):
+        role_execution = context.role_execution
+
         class FixedReplyControlPoint(ControlPoint):
             async def on_self_task(self, request):
                 await state.add("invocation", {
@@ -221,6 +239,21 @@ async def main_async(args: argparse.Namespace) -> dict:
                     "task_id": request.task_id, "agent": request.agent_name,
                     "kind": "remote", "execution_id": request.execution_id,
                 })
+                binding = _mapped_role_binding(role_execution, request)
+                if binding is not None:
+                    # Role pilot dispatches speak the technical contract of
+                    # samples/role_pilot/technical_server.py: a JSON body
+                    # naming the frozen execution scope and the instance
+                    # skill. The center resolved both into the authenticated
+                    # role context, so the pilot Host composes the request
+                    # from that context instead of a fixed reply.
+                    payload = {
+                        "tenant": role_execution.scope.tenant,
+                        "site": role_execution.scope.site,
+                        "business_object": role_execution.scope.business_object,
+                        "skill_id": binding.instance_skill_id,
+                    }
+                    return MessageContent.text(json.dumps(payload))
                 return MessageContent.text("e2e driver host fixed reply")
 
         return FixedReplyControlPoint()

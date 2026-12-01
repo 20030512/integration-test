@@ -138,12 +138,20 @@ class HostDriver:
         )
 
     def shutdown(self, timeout: float = 20.0) -> list[str]:
-        """Graceful stop via /__e2e/shutdown; hard kill as the failure path."""
+        """Graceful stop via /__e2e/shutdown; hard kill as the failure path.
+
+        Idempotent: the success path of a case stops the driver inline, and a
+        late failing assertion then replays the failure sweeper's shutdown
+        entry -- an already-exited process is a clean stop, not a problem.
+        """
         problems = []
+        if self._process.poll() is not None:
+            return problems
         try:
             request("POST", f"{self.base_url}/__e2e/shutdown", timeout=10)
         except Exception as exc:  # noqa: BLE001 - fall through to terminate
-            problems.append(f"shutdown call failed ({exc})")
+            if self._process.poll() is None:
+                problems.append(f"shutdown call failed ({exc})")
         try:
             self._process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:

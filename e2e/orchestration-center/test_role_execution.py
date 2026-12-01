@@ -159,12 +159,10 @@ def test_role_execution_001_preview_mismatch_then_confirmed_run(
 
     driver = _start_role_host_driver(oc_env, oc_env.registry_base_url, host_name)
     cleanup.add("shut down host driver", _driver_shut_down_best_effort, driver)
-    _register_cards(
-        registry_client, cleanup,
-        host_card(host_name, driver.base_url + "/a2a"),
-        _technical_card(technical_pilot, "a"),
-        _technical_card(technical_pilot, "b"),
-    )
+    card_host = host_card(host_name, driver.base_url + "/a2a")
+    card_tech_a = _technical_card(technical_pilot, "a")
+    card_tech_b = _technical_card(technical_pilot, "b")
+    _register_cards(registry_client, cleanup, card_host, card_tech_a, card_tech_b)
 
     res = oc_client.create_workflow(role_psop(psop_id, f"e2e role pilot {run_id}"))
     assert res.status == 201, f"create workflow: HTTP {res.status}: {res.body[:300]}"
@@ -265,7 +263,14 @@ def test_role_execution_001_preview_mismatch_then_confirmed_run(
     verified = [entry["verified_execution_id"] for entry in records.get("dispatches", [])
                 if entry.get("verified_execution_id")]
     assert len(verified) == 1, f"expected exactly one verified dispatch, got {verified}"
-    execution_id = verified[0]
+    # A role run books its record under the frozen resolution id, while the
+    # center dispatch proof names the SSE stream's own record id; the
+    # resolution event in the confirmed stream is the authoritative link.
+    resolution_ids = [event.get("data", {}).get("execution_id")
+                      for event in events if event.get("type") == "resolution"]
+    assert len(resolution_ids) == 1 and resolution_ids[0], \
+        f"the confirmed run streamed no resolution event: {[e.get('type') for e in events]}"
+    execution_id = resolution_ids[0]
 
     res = oc_client.get_execution_record(execution_id)
     assert res.status == 200, \
@@ -277,9 +282,12 @@ def test_role_execution_001_preview_mismatch_then_confirmed_run(
         "the confirmed record does not preserve the confirmed fingerprint"
     assert record.get("psop_id") == psop_id, \
         f"the confirmed record names another workflow: {record.get('psop_id')!r}"
-    result_text = json.dumps(record.get("result") or {}, ensure_ascii=False)
-    assert TECHNICAL_AGENT_A in result_text or TECHNICAL_INSTANCE_A in result_text, \
-        f"the terminal record carries no fixed technical result: {result_text[:400]}"
+    # The center books a role run without a host-reported result field; the
+    # fixed technical answer survives in the recorded stream events (the
+    # technical instance's artifact update carries its JSON evidence).
+    events_text = json.dumps(record.get("events") or [], ensure_ascii=False)
+    assert TECHNICAL_AGENT_A in events_text or TECHNICAL_INSTANCE_A in events_text, \
+        f"the terminal record carries no fixed technical result: {events_text[:400]}"
 
     # Step 4: the workflow, the cards and both attempt records are removed.
     for record_id in (mismatch_id, execution_id):
@@ -292,3 +300,15 @@ def test_role_execution_001_preview_mismatch_then_confirmed_run(
     assert oc_client.get_workflow(psop_id).status == 404, "the role workflow is still readable"
     assert _record_ids_for(oc_client, psop_id) == set(), \
         "a role-attempt record survived the cleanup"
+
+    # Step 5: the driver stops and the case-owned cards leave the agent
+    # store (a passing case owns its cleanup; the failure sweeper never
+    # runs). The technical instance cards are best-effort: the session's
+    # instance pair owns their lifecycle.
+    problems = driver.shutdown()
+    assert not problems, f"host driver shutdown problems: {problems}"
+    _deregister_card_best_effort(registry_client, card_host)
+    _deregister_card_best_effort(registry_client, card_tech_a)
+    _deregister_card_best_effort(registry_client, card_tech_b)
+    assert not [c for c in registry_client.cards() if c.get("name") == host_name], \
+        "the role host card is still registered"

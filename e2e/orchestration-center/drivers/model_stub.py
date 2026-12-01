@@ -121,9 +121,17 @@ def _generation_answer(prompt: str) -> str:
 
     markers = []
     for chunk in intent_text.split(CAPABILITY_MARKER)[1:]:
-        name = chunk.strip().splitlines()[0].strip() if chunk.strip() else ""
-        if name and name in token_by_name and token_by_name[name] not in markers:
-            markers.append(token_by_name[name])
+        head = chunk.strip().splitlines()[0].strip() if chunk.strip() else ""
+        if not head:
+            continue
+        # Two spellings are accepted: the marker name alone on the line, or
+        # the marker name as the first word of a longer sentence (trailing
+        # punctuation stripped) -- test intents embed the marker naturally.
+        first_word = head.split()[0].rstrip(".,;:!?，。；：！？")
+        for name in (head, first_word):
+            if name and name in token_by_name and token_by_name[name] not in markers:
+                markers.append(token_by_name[name])
+                break
     if not markers:
         markers = ordered_tokens[:2]
     while len(markers) < 2:
