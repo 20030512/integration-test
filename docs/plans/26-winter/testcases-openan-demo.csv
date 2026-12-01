@@ -1,0 +1,11 @@
+Milestone,Case Name,Case ID,Module,Component Deps,Requirement Link,Case Type,Priority,Precondition,Steps,Expected Result,Automatable,Automated Test,Dev Owner,Test Owner,Notes
+26-winter,Run and stop one mockagent scenario,[FIT-openan-demo-scenario-lifecycle-001],openan-demo,registry-center;workflow-exec-engine,https://github.com/project-openan/integration-test/issues/34,Functional Test,P0,"1. Run openan-demo@90cf8ad with an isolated data directory and process ports. Use an admin test session and a scenario with scenario.json, workflow.json and agents.json and fixed mockagent data.
+2. Seed the scenario cards in the test Registry Center using the normal deployment path. Give each card an invocation URL belonging to the test fleet.","1. Read the scenario details and POST /api/v1/scenarios/{id}/init. (see result 1)
+2. Poll /api/v1/scenarios/{id}/status until declared agents are healthy, and record their process IDs. Call init again. (see result 2)
+3. Resolve the declared host's test card and submit one Task-T request with the fixed scenario input. (see result 3)
+4. POST /api/v1/scenarios/{id}/stop and verify process state. (see result 4)
+5. Clear the test-generated workflow copies and deregister the test cards. (see result 5)","1. The detail contains the expected agent IDs and workflow ID. Init returns ready and writes the selected PSOP to the runtime registry and host work directory.
+2. Every scenario agent becomes healthy. Repeated init returns already-running instances and preserves their PIDs.
+3. The host loads the selected PSOP and returns the expected deterministic response fields through Task-T.
+4. The scenario agents report stopped and their original ports are no longer serving those instances.
+5. Other scenario resources are unchanged and test-owned resources are removed.",Yes,,Demo WG,Integration Testing WG,"design_method:Scenario Method;environment:with-workload-cluster;language_profile:python;protocol_primitive:Task-T;execution_strategy:smoke;verification source: openan-demo@90cf8ad mockagent/mockagent_engine/routers/scenarios_router.py#L150,L183,L210; mockagent/README.md#L67"

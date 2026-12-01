@@ -1,8 +1,10 @@
 # Workflow Engine SDK Test Plan (DAG Execution, Dispatch, State Sync, Result Callbacks)
 
-> Version: v0.4 | Date: 2026-12-01 | Author: Orchestration Center WG test owner | Review status: Pending review (v0.4 refreshes the plan and tables to SDK 0.1.2 and delivers the DFX/DFC table)
+> Version: v0.5 | Date: 2026-12-01 | Author: Orchestration Center WG test owner | Review status: Pending review
 > Related feature proposal: [orchestration-center#79](https://github.com/project-openan/orchestration-center/issues/79) (tracked in [integration-test#13](https://github.com/project-openan/integration-test/issues/13)) | Version milestone: `26-winter`
 > Archive path: `docs/plans/26-winter/` (merged via PR after review approval)
+
+Java host integration cases are listed in [Java SDK FIT](#java-sdk-fit). Cross-language compatibility cases are listed in [§12](#12-dfxdfc-case-table-java-parity).
 
 ## Revision History
 
@@ -10,6 +12,7 @@
 |---|---|---|---|
 | v0.3 | 2026-11-23 | Integration Testing WG | Eight review-requested cases added; 28 FIT rows. |
 | v0.4 | 2026-12-01 | Integration Testing WG | Refresh to `workflow-exec-engine` 0.1.2 (source revision `7bc677ce52`): stale items S1-S10 fixed, 7 new Python FIT rows (35 total), and the Java parity cases recorded in the DFX/DFC table `testcases-workflow-engine-sdk-dfx.csv` (3 rows). The automation statement now reads "designed, automation in progress". |
+| v0.5 | 2026-12-01 | Integration Testing WG | Add three Java host FIT cases on `60edbfe` for dynamic PSOP execution, center reporting recovery, cancellation and parallel DAG joins |
 
 ---
 
@@ -17,7 +20,7 @@
 
 ### 1.1 Purpose
 
-This plan defines the Feature Integration Test (FIT) for `workflow-engine-sdk` in the `26-winter` milestone. The feature delivers a lightweight Multi-Agent Workflow Engine SDK in two language implementations — `workflow-engine-sdk-python` (distribution `workflow-exec-engine`, reviewed source revision `7bc677ce52`, `__version__ == 0.1.2`; 0.1.2 is not on PyPI, so it is installed from source per the README) and `workflow-engine-sdk-java` (`net.openan.workflow.sdk:workflow-engine`, source coordinate `0.1.0-SNAPSHOT`, last tag `v0.1.2`; the parity rows pin the source revision and never assert `0.1.1`) — that performs protocol-level scheduling over a PSOP DAG and AgentCard Skills: task dispatch, state synchronization, execution reporting, and result callbacks.
+This plan defines the Feature Integration Test (FIT) for `workflow-engine-sdk` in the `26-winter` milestone. The feature delivers a lightweight Multi-Agent Workflow Engine SDK in two language implementations — `workflow-engine-sdk-python` (distribution `workflow-exec-engine`, reviewed source revision `7bc677ce52`, `__version__ == 0.1.2`; 0.1.2 is not on PyPI, so it is installed from source per the README) and `workflow-engine-sdk-java` (`net.openan.workflow.sdk:workflow-engine`, source coordinate `0.1.0-SNAPSHOT`, last tag `v0.1.2`; each test profile pins its source revision) — that performs protocol-level scheduling over a PSOP DAG and AgentCard Skills: task dispatch, state synchronization, execution reporting, and result callbacks.
 
 The goals verified here are:
 
@@ -37,6 +40,7 @@ Business logic (context construction, conditional routing decisions, A2A-T conte
 - DAG execution correctness for the shapes the engine promises: linear chains, diamonds, late-branch joins, conditional fan-out, all-denied branches, invalid graphs, failing steps.
 - SDK usability against a reference agent setup: `openan-demo/mockagent` stub instances as the remote agents, its `registry_seed/agentcard.json` as the AgentCard source, and `registry-center` as the card authority when the run must resolve cards from the real registry.
 - The application-layer hand-back surfaces: `ControlPoint` callbacks, `EventCallback`/`on_event`, and the `on_finish` persistence hook.
+- Java host execution of a published PSOP over Task-T, including center replay, reporting recovery and cancellation.
 - One cross-module path where the SDK is the execution core of the `orchestration-center` host agent, because that is how the reference deployment actually uses it.
 
 **Out of scope**:
@@ -73,7 +77,7 @@ Business logic (context construction, conditional routing decisions, A2A-T conte
 | Component | Repository | Version/Build | Test Layer | Notes |
 |------|------|----------|----------|------|
 | Workflow Engine SDK (Python) | `workflow-engine-sdk-python` | source revision `7bc677ce52`, `0.1.2` (`workflow_engine.__version__`); 0.1.2 is not on PyPI, so source install via `pip install -e .` | FIT (primary) + UT (module repo) | `WorkflowExecutor`, `WorkflowEngineClient`, `A2ATransport`, `execute_psop`, `RegistryClient`, `ExecutionReporter`, `CenterExecutionReporting`, `ContentCapture` |
-| Workflow Engine SDK (Java) | `workflow-engine-sdk-java` | source revision `79be18b18f`, source coordinate `0.1.0-SNAPSHOT` (last tag `v0.1.2`; do not assert `0.1.1`) | UT (module repo) + DFX/DFC integration cases this cycle | `ExecutePsop`, `WorkflowExecutor`, `ControlPoint`, `RegistryClient`, `CenterExecutionReporting`, `ExecutionReporter`; the Java surface in Appendix A backs the DFX/DFC rows of §12 |
+| Workflow Engine SDK (Java) | `workflow-engine-sdk-java` | FIT source revision `60edbfe`, DFX source revision `79be18b18f`, source coordinate `0.1.0-SNAPSHOT` (last tag `v0.1.2`) | FIT + UT (module repo) + DFX/DFC | `ExecutePsop`, `WorkflowExecutor`, `ControlPoint`, `RegistryClient`, `CenterExecutionReporting`, `ExecutionReporter`; the Java surface in Appendix A backs the DFX/DFC rows of §12 |
 | Reference host agent | `openan-demo/mockagent` | `mockagent_engine` (workflow mode enabled) | FIT dependency | Hosts PSOPs via `execute_psop`; SELF_LOOP steps local, remote steps dispatched over `A2ATransport` |
 | Stub agent fleet | `openan-demo/mockagent/agents/an-l4-*` | 20 instances, ports 9101-9120 or gateway prefix `/agents/<id>` | FIT dependency | AgentCards in `registry_seed/agentcard.json`, `provider.organization=OpenAN-Stub`, declare Task-T / Negotiation-T / Authorization-T / Notification-T |
 | Registry Center | `registry-center` | `26-winter` release build | FIT dependency (2 cases) | Card authority for `RegistryClient.fetch_agent_cards()` |
@@ -89,7 +93,7 @@ The module under test is the SDK only. `mockagent`, `registry-center`, and `orch
 
 | Layer | Executor | Scope |
 |------|--------|------|
-| FIT | Feature WG (Orchestration Center) | SDK integration correctness against a reference agent setup, Python implementation only |
+| FIT | Feature WG (Orchestration Center) | Python SDK integration and Java host execution against a reference agent setup |
 | SIT | Integration Testing WG | Release-level combination of orchestration-center + registry-center + sample agents over the SDK execution core |
 
 ### 3.2 Test Types
@@ -115,14 +119,27 @@ The module under test is the SDK only. `mockagent`, `registry-center`, and `orch
 
 ### 3.4 Automation Strategy
 
-- All 35 FIT rows are designed and `Automatable=Yes` (27 P0/P1, 8 P2). Automation is **in progress**: a local draft covers 16 of the 28 pre-refresh rows and is landing in `e2e/workflow-engine-sdk/`, with the target date 2026-12-05. The `Automated Test` column stays empty until that code merges — no row claims an archived test path.
-- Landing zone: `e2e/workflow-engine-sdk/` in this repository, `pytest` + `pytest-asyncio` for the Python FIT rows (35); the Java harness belongs to the DFX/DFC table `testcases-workflow-engine-sdk-dfx.csv` (3 rows) and is not part of this pytest suite.
-- `execution` label layering: `smoke` (8 rows, the P0 core path, PR gate) / `full` (27 rows, daily); the DFX/DFC table adds one `smoke` (P0 parity) and two `full` rows.
+- All 38 FIT rows are designed and automatable (30 P0/P1, 8 P2). The 35 Python cases and three Java host cases await integration automation.
+- Use pytest with pytest-asyncio for Python and a JDK 17/Maven harness for Java host FIT. The three parity cases remain in the DFX/DFC table.
+- `execution` label layering: `smoke` (9 rows, the P0 core path, PR gate) / `full` (29 rows, daily); the DFX/DFC table adds one `smoke` (P0 parity) and two `full` rows.
 - Failure archive: event stream, SDK protocol log (only when `WORKFLOW_ENGINE_PROTOCOL_LOGGING=true`), mockagent access log, and the compose service logs of the failing service.
 
 ---
 
 ## 4. Test Scenarios
+
+### Java SDK FIT
+
+The [shared FIT table](testcases-workflow-engine-sdk.csv) identifies Java rows by `language_profile:java`. The Java host uses the SDK to fetch a published PSOP from the center, execute it through Task-T, and report progress and results over the center connection.
+
+| FIT case | Acceptance |
+|---|---|
+| `FIT-workflow-engine-sdk-java-host-execution-001` (P0) | Load a PSOP and its revision dynamically, run it once and read its node result from the center by execution ID. |
+| `FIT-workflow-engine-sdk-java-host-execution-002` (P1) | Complete business execution while reporting is unavailable, deliver the pending report after recovery, then check cancellation in a separate run. |
+| `FIT-workflow-engine-sdk-java-host-execution-003` (P1) | In one SDK run, dispatch both ready branches over Task-T and verify that exactly one local aggregation consumes both replies even when they finish out of order. |
+
+The Java FIT rows are designed. Their `Automated Test` fields are filled when the integration harness lands.
+
 
 | Scenario ID | Scenario Description | Components | Priority | Notes |
 |---------|---------|----------|--------|-------|
@@ -152,7 +169,7 @@ The module under test is the SDK only. `mockagent`, `registry-center`, and `orch
 
 ### 5.1 Numbering Rules
 
-- FIT cases: `[FIT-workflow-engine-sdk-<topic>-<number>]`, topics `dag-execution`, `task-dispatch`, `state-sync`, `result-callback`.
+- FIT cases: `[FIT-workflow-engine-sdk-<topic>-<number>]`, topics `dag-execution`, `task-dispatch`, `state-sync`, `result-callback` and `java-host-execution`.
 - Sequences start at `001` and are unique within a topic. `task-dispatch-007` is reserved and carries no case in this revision, so that topic reads `-001` … `-006` plus `-008` and `-009`; every other topic is continuous.
 
 ### 5.2 Priority Definitions
@@ -165,13 +182,13 @@ The module under test is the SDK only. `mockagent`, `registry-center`, and `orch
 
 ### 5.3 Label Dimensions
 
-Every case carries the labels in code: `feature=workflow-engine-sdk`, `environment` (`docker-compose` / `with-workload-cluster`), `components` (derived from `Component Deps`), `priority`, `execution` (`smoke` / `full`). `language_profile` is `python` for every row in this table; Java rows live in the separate DFX/DFC table (`language_profile=java`) and are not labelled here. Temporary skips must reference a defect issue.
+Every case carries the labels in code: `feature=workflow-engine-sdk`, `environment` (`docker-compose` / `with-workload-cluster`), `components` (derived from `Component Deps`), `priority`, `execution` (`smoke` / `full`). `language_profile` is `java` for the three Java host rows and `python` for the remaining FIT rows. Temporary skips must reference a defect issue.
 
 ### 5.4 Case Table
 
 Cases are carried in the 16-column CSV archived next to this plan: [`testcases-workflow-engine-sdk.csv`](testcases-workflow-engine-sdk.csv). Field rules follow [Test Case Table Field Description](../../templates/testcases-template-fields.md).
 
-Inventory — 35 rows, 16 fields per data row, header verbatim:
+Inventory — 38 rows, 16 fields per data row, header verbatim:
 
 | Topic | Rows | Case IDs | Priority mix |
 |---|---|---|---|
@@ -179,11 +196,12 @@ Inventory — 35 rows, 16 fields per data row, header verbatim:
 | `task-dispatch` | 8 | `-001` … `-006`, `-008`, `-009` | P0×3, P1×4, P2×1 |
 | `state-sync` | 13 | `-001` … `-013` | P0×2, P1×7, P2×4 |
 | `result-callback` | 5 | `-001` … `-005` | P0×1, P1×3, P2×1 |
-| **Total** | **35** | | **P0=8, P1=19, P2=8** |
+| `java-host-execution` | 3 | `-001` … `-003` | P0×1, P1×2 |
+| **Total** | **38** | | **P0=9, P1=21, P2=8** |
 
-Label distribution: `language_profile` python 35 (single language; Java parity lives in the DFX/DFC table); `environment` docker-compose 28 / with-workload-cluster 7; `protocol_primitive` `Task-T` 13 / `none` 22; `execution_strategy` smoke 8 / full 27. Case types: Functional Test 22, Exception Test 11, Protocol Test 2 (the A2A-T Task-T envelope assertion in `task-dispatch-001` and the extension-gate rejection in `task-dispatch-008`).
+Label distribution: Python 35 / Java 3. Environment: docker-compose 28 / with-workload-cluster 10. Protocol primitive: Task-T 16 / none 22. Execution strategy: smoke 9 / full 29. Case types: Functional Test 24, Exception Test 12, Protocol Test 2.
 
-Requirement coverage: every row carries both requirement links (`orchestration-center#79` and `integration-test#13`); the rows for capability added after the feature proposal also cite `workflow-engine-sdk-python` PR #26 and carry a `requirement_gap` note, so their traceability is explicit. All 27 P0/P1 rows are `Automatable=Yes`, so every approved requirement of this feature is traced to a designed case.
+Requirement coverage: every row carries both requirement links (`orchestration-center#79` and `integration-test#13`); the rows for capability added after the feature proposal also cite `workflow-engine-sdk-python` PR #26 and carry a `requirement_gap` note, so their traceability is explicit. All 30 P0/P1 rows are `Automatable=Yes`, so every approved requirement of this feature is traced to a designed case.
 
 ### 5.5 Case Design Requirements
 
@@ -200,10 +218,10 @@ Requirement coverage: every row carries both requirement links (`orchestration-c
 
 | Item | Value |
 |----|------|
-| Deployment mode | `docker-compose` for the SDK-plus-mock-agent cases (28 rows); workload cluster for the seven cases that need the real registry-center/orchestration-center (7 rows: `task-dispatch-004`, `state-sync-004`, `state-sync-007`, `state-sync-009`, `-010`, `-011`, `-013`) |
+| Deployment mode | Docker Compose for the 28 SDK-plus-mock-agent cases, and a workload cluster for the 10 cases using the deployed centers, including all three Java FIT rows |
 | Host services | `mockagent` gateway on `127.0.0.1:9300` with `/agents/<id>` prefixes (recommended single-port mode) or per-instance ports `9005-9010` / `9101-9120` |
 | Cluster services | `registry-center` `https://127.0.0.1:5000`, `orchestration-center` backend `http://127.0.0.1:5001` (frontend `3003`) |
-| Runtimes | Python 3.12+ with `a2a-sdk>=1.1.2,<2`, `a2a-t-sdk>=1.2.0,<2`; JDK 17 + Maven 3.6+ are needed only by the DFX/DFC table `testcases-workflow-engine-sdk-dfx.csv`, not by this FIT suite |
+| Runtimes | Python 3.12+ with `a2a-sdk>=1.1.2,<2`, `a2a-t-sdk>=1.2.0,<2`; JDK 17 + Maven 3.6+ are needed by the Java host FIT and DFX/DFC cases |
 | Environment provider | Integration Testing WG |
 
 ### 6.2 Dependent Services
@@ -236,7 +254,7 @@ The suite reuses `e2e/.env.template` (`REGISTRY_CENTER_URL`, `REGISTRY_CA_CERT`,
 
 | Gate | Criteria | Source |
 |------|------|------|
-| TRR entry (into FIT) | Both SDK repositories build (`python -m build`, `mvn -B clean verify`), P0/P1 pass rate = 100% (27 rows, the 8 `smoke` rows included), mockagent compose stack and the cluster services behind the 7 `with-workload-cluster` rows healthy, image deployable | Framework §8.1 |
+| TRR entry (into FIT) | Both SDK repositories build (`python -m build`, `mvn -B clean verify`), P0/P1 pass rate = 100% (30 rows, the 9 `smoke` rows included), mockagent compose stack and the cluster services behind the 10 `with-workload-cluster` rows healthy, image deployable | Framework §8.1 |
 | FIT exit | Overall pass rate ≥ 95%, failed cases archived as issue + `skip-temporarily`, no open P0/P1, report reviewed by the Integration Testing WG | Framework §8.2 |
 | SIT exit / release entry | SIT pass rate = 100% with no skips, install/upgrade/rollback passed, no open P0, compatibility matrix passed | Framework §8.3 |
 
@@ -283,7 +301,7 @@ The suite reuses `e2e/.env.template` (`REGISTRY_CENTER_URL`, `REGISTRY_CA_CERT`,
 | Deliverable | Archive Path |
 |--------|---------|
 | Test plan (this document) | `docs/plans/26-winter/workflow-engine-sdk-test-plan.md` |
-| FIT case table CSV | `docs/plans/26-winter/testcases-workflow-engine-sdk.csv` (35 rows, 16 columns) |
+| FIT case table CSV | `docs/plans/26-winter/testcases-workflow-engine-sdk.csv` (38 rows, 16 columns) |
 | DFX/DFC case table CSV | `docs/plans/26-winter/testcases-workflow-engine-sdk-dfx.csv` (3 rows, same 16 columns, `language_profile=java`) |
 | Test code | `e2e/workflow-engine-sdk/` (automation in progress, target 2026-12-05) |
 | Test report | `docs/reports/26-winter/` (template: [test-report-template.md](../../templates/test-report-template.md)) |
@@ -292,7 +310,7 @@ The suite reuses `e2e/.env.template` (`REGISTRY_CENTER_URL`, `REGISTRY_CA_CERT`,
 
 ## 12. DFX/DFC Case Table (Java parity)
 
-The Java gaps are delivered as a real table this cycle: [`testcases-workflow-engine-sdk-dfx.csv`](testcases-workflow-engine-sdk-dfx.csv), archived next to this plan with the same 16-column header and `language_profile=java`. These rows are DFX/DFC, not FIT, and are not part of the Python suite.
+The three Java/Python compatibility cases are recorded in [testcases-workflow-engine-sdk-dfx.csv](testcases-workflow-engine-sdk-dfx.csv). The Java host FIT cases are listed in [§4](#java-sdk-fit).
 
 | Case ID | Type | Priority | Scenario | Primary evidence |
 |---|---|---|---|---|
@@ -310,7 +328,7 @@ The Java harness for this table lands in the SDK repository (`workflow-engine-sd
 
 ### A. Verified SDK surface referenced by this plan
 
-The Java column documents the surface verified while authoring; it is reference material for the DFX/DFC table of §12 and backs no FIT row in this plan.
+The Java column documents the contract evidence for the DFX/DFC table in §12. The Java host FIT rows in §4 exercise the public runner and center reporting integration.
 
 | Concern | Python | Java |
 |---|---|---|

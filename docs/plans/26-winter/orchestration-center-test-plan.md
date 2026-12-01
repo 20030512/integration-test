@@ -1,6 +1,6 @@
 # Orchestration Center Test Plan (Sandbox Verification and Execution Observability)
 
-> Version: v0.4 | Date: 2026-12-01 | Author: Orchestration Center WG test owner | Review status: Pending review
+> Version: v0.7 | Date: 2026-12-01 | Author: Orchestration Center WG test owner | Review status: Pending review
 > Related feature proposals: [integration-test#11](https://github.com/project-openan/integration-test/issues/11) (sandbox verification, upstream [orchestration-center#76](https://github.com/project-openan/orchestration-center/issues/76)); [orchestration-center#208](https://github.com/project-openan/orchestration-center/issues/208) (execution observation and center-to-host dispatch, design notes `docs/design/host-center-boundary.md`, `docs/design/execution-observation.md`) | Version milestone: `26-winter`
 > Archive path: `docs/plans/26-winter/`
 
@@ -10,6 +10,9 @@
 |------|------|------|------|
 | v0.3 | 2026-11-19 | Integration Testing WG | Previous baseline: sandbox-verification scope, 14 `sandbox-verify` cases, sandbox report contract |
 | v0.4 | 2026-12-01 | Integration Testing WG | Refreshed against `orchestration-center` main `e8d1b6fcf6` (2026-11-30): new precondition-3 session-cookie wording; 14 -> 25 cases (+11: execution observation/replay, PSOP revision pinning, center-to-host dispatch proof, BPMN 2.0 export, solution packages, SPG role catalog, workflow pagination, role sandbox rejection); #74-closed correction; environment, fixtures, gates and risks refreshed |
+| v0.5 | 2026-12-01 | Integration Testing WG | Add production generation, template import and save, search, role confirmation and reporting-scope cases on `d78337da` (25 → 31), and map the 14 merged Sandbox tests |
+| v0.6 | 2026-12-01 | Integration Testing WG | Add backend, deployment and feature configuration profiles (31 → 41 FIT cases) |
+| v0.7 | 2026-12-01 | Integration Testing WG | Trace mounted internal and external routes; add five channel FIT cases (41 → 46) |
 
 ---
 
@@ -19,9 +22,9 @@
 
 Verify that `orchestration-center` delivers the 26-winter capabilities covered by this plan, and that it meets the Feature Integration Test (FIT) entry and exit quality requirements:
 
-- **Sandbox-level verification with a generated stub default agent** (topic `sandbox-verify`, issue #11, upstream #76): before real execution, a dry-run validates PSOP structure integrity, step reachability, context passing and exception paths, using stub agents generated from the registered AgentCards instead of contacting real agents. This topic is runnable this cycle and carries two of the three P0 cases.
+- **Sandbox-level verification with a generated stub default agent** (topic `sandbox-verify`, issue #11, upstream #76): before real execution, a dry-run validates PSOP structure integrity, step reachability, context passing and exception paths, using stub agents generated from the registered AgentCards instead of contacting real agents. The first 14 Sandbox cases have merged automation, including both Sandbox P0 cases.
 - **Execution observation, replay and center-to-host dispatch** (upstream #208): the Host Agent reports CloudEvents batches to the center, the merged execution records expose one run view, the timeline view and the SSE stream replay the reported events (including cursor resumption), PSOP revisions are frozen and queryable, and center-to-host dispatch carries a signed execution id bound to the PSOP-declared `workflow_host`.
-- **Management-plane APIs delivered since the 2026-11-19 baseline**: BPMN 2.0 export, solution packages, the SPG role catalog read path and stable `GET /workflows` pagination. Role-to-instance execution semantics stay out of scope (see §1.2).
+- **Management-plane APIs delivered since the 2026-11-19 baseline**: BPMN 2.0 export, solution packages, the SPG role catalog read path and stable `GET /workflows` pagination. The production path also covers PSOP generation, template import and save, ranked retrieval, and role preview and confirmation.
 
 ### 1.2 Scope
 
@@ -32,6 +35,8 @@ Verify that `orchestration-center` delivers the 26-winter capabilities covered b
 - Business-level negatives of the dry run: structurally invalid PSOP (cycle), unreachable/isolated step (warning level), unregistered task agent, stub error scenario, invalid template payload
 - The empty-registry contract on both sides of the boundary: the AgentCard listing answers an empty collection, and the dry run rejects the run deterministically when no card exists
 - The remaining stub scenarios (`delay`, `negotiation`) and the stub-template specificity rule when several templates match the same subtask
+- Formal workflow authoring and execution: generation from intent, preflow or SPG PDF, template import as an editable draft followed by explicit save, ranked retrieval, declared-host dispatch and role preview/confirmation
+- Storage parity on file, PostgreSQL and MySQL, SQL replica behavior, and supported configuration profiles in §6.5
 - **Added in this refresh** (upstream main `e8d1b6fcf6`, 2026-11-30):
   - Execution observation and replay: Host Agent CloudEvents batch reporting, merged execution records (list/detail), timeline projection, and SSE stream resumption (`after_cursor` / `Last-Event-ID`, terminal `204` + `X-Execution-Stream-State: complete`), plus the deterministic rejection of an unpublished `psop_revision`
   - Immutable PSOP revisions: `GET /api/v1/orchestrate/psop/{psop_id}?revision=` returns a frozen definition, an unknown revision is rejected and an unqualified read returns the current revision
@@ -43,7 +48,7 @@ Verify that `orchestration-center` delivers the 26-winter capabilities covered b
 
 **Out of scope**:
 
-- **Role-based orchestration execution semantics (tracking issue #10, upstream orchestration-center#74)**: upstream #74 was closed on 2026-11-30, but the role-to-instance execution mapping, the resolution snapshot and the `/role-execution/*` dispatch semantics have no FIT plan yet (`integration-test#10`). This plan therefore covers only the input and the guard rails around that capability: reading the role catalog (`role-catalog-001`) and refusing a role-bound PSOP in the sandbox (`sandbox-verify-015`). When the #10 FIT plan lands, the role-mapping case design is submitted as a follow-up PR against this directory and this plan is updated in the same change.
+- Combinatorial role selection across authorization scopes and binding groups remains tracked by [integration-test#10](https://github.com/project-openan/integration-test/issues/10). The basic preview, stale confirmation and fresh execution path is covered here.
 - Module-internal unit tests of the `orchestration-center` repository (for example `tests/test_sandbox_validator.py`)
 - Frontend rendering of the workflow designer graph (frontend manual/UI automation)
 - Performance, stress, long-duration stability, fault-injection, security and compatibility probes - these belong to the DFX plans (Framework §10); only functional correctness is asserted here
@@ -109,15 +114,25 @@ Aligned with Framework §10; applicable to this feature:
 
 ### 3.4 Automation Strategy
 
-- The 25 cases are designed for pytest under `e2e/orchestration-center/` with `language_profile:python`. **Cases are designed and automation is in flight (target 2026-12-05)**; no automation code is merged for this feature yet, so the `Automated Test` column is intentionally empty and this plan does not claim an automated pass rate.
-- Distribution: 25 cases, all `Automatable=Yes` (P0 = 3, P1 = 14, P2 = 8).
-- `execution_strategy` layering: `smoke` for the three P0 cases (`sandbox-verify-001`, `sandbox-verify-002`, `execution-observation-001`), `full` for the other 22.
+- The table contains 46 designed cases. Sandbox cases 001–014 are mapped to their merged pytest functions in `e2e/orchestration-center/test_sandbox_verify.py`. The other 32 await integration automation.
+- Distribution: 46 cases, all `Automatable=Yes` (P0 = 5, P1 = 33, P2 = 8).
+- `execution_strategy` layering: `smoke` for the five P0 cases (`sandbox-verify-001`, `sandbox-verify-002`, `execution-observation-001`, `workflow-generation-001`, `role-execution-001`), `full` for the other 41.
 - Assertions are deterministic: HTTP status codes, envelope `code`/`status`/`data` fields, report field values (`verdict`, `mode`, `verification_scope`, `route_policy`, `execution_path`, `context_trace`, `stub_interactions`, `static_checks`), PSOP revision payloads, execution-record and timeline field values, BPMN XML structure (parsed, never compared as text), and Host Agent claim/rejection outcomes.
 - Failed cases are archived as issues with the sandbox report JSON (or the SSE transcript), the request payload and backend logs attached.
 
 ---
 
 ## 4. Test Scenarios
+
+### Core business coverage
+
+| Business capability | Acceptance cases |
+|---|---|
+| Author and manage reusable PSOPs | `workflow-generation-001/002` cover intent, preflow and SPG PDF. `workflow-template-001` covers template drafts and explicit save. `psop-revision-001` locks the current and frozen revisions across edits. `workflow-query-001/002` cover list pagination, ranked search and detail readback. |
+| Validate before dispatch | `sandbox-verify-001–015` cover graph validation, stub execution, context propagation and the sandbox role guard. |
+| Start a real workflow with the intended host | `workflow-generation-001` exercises the formal execution API. `dispatch-proof-001/002` cover the dispatch claim and the PSOP-declared host. `role-execution-001` covers preview, stale confirmation refusal and successful dispatch with a fresh snapshot. |
+| Receive and replay host execution reports | `execution-observation-001–004` cover scoped batch ingestion, deduplication, revision validation, execution records, node result projection and cursor-based replay. |
+
 
 | Scenario ID | Scenario Description | Components | Priority | Notes |
 |---------|---------|----------|--------|-------|
@@ -143,7 +158,7 @@ Aligned with Framework §10; applicable to this feature:
 ### 5.1 Numbering Rules
 
 - FIT cases: `[FIT-orchestration-center-{topic}-{3 digits}]`, for example `[FIT-orchestration-center-sandbox-verify-001]`
-- Topics used by this plan: `sandbox-verify` (001-014, plus 015 for the role rejection guard), `execution-observation` (001-003), `psop-revision` (001), `dispatch-proof` (001-002), `bpmn-export` (001), `solution-package` (001), `role-catalog` (001), `workflow-query` (001); each new topic starts at 001 and its sequence is continuous
+- Topics and their sequences are listed in §5.4. Each topic starts at 001.
 - Test file naming (Framework §6.1): one module per topic under `e2e/orchestration-center/` - `test_sandbox_verify.py`, `test_execution_observation.py`, `test_psop_revision.py`, `test_dispatch_proof.py`, `test_bpmn_export.py`, `test_solution_package.py`, `test_role_catalog.py`, `test_workflow_query.py`; test functions named `test_action_expected_result` (for example `test_run_valid_psop_returns_pass_report`)
 
 ### 5.2 Priority Definitions
@@ -154,28 +169,49 @@ Aligned with Framework §10; applicable to this feature:
 | P1 | Main functionality coverage and business negatives of the feature | 100% |
 | P2 | Complex variants and payload-level negatives | >= 80% |
 
-Case distribution and totals (must equal the CSV): **Totals = 25 cases** - P0: 3, P1: 14, P2: 8; by topic: `sandbox-verify` 15 (P0 2 / P1 8 / P2 5), `execution-observation` 3 (P0 1 / P1 1 / P2 1), `psop-revision` 1 (P1), `dispatch-proof` 2 (P1), `bpmn-export` 1 (P1), `solution-package` 1 (P2), `role-catalog` 1 (P1), `workflow-query` 1 (P2); all 25 `Automatable=Yes`. Case types: Functional Test 18, Exception Test 7. Execution strategy: `smoke` 3, `full` 22.
+Case distribution and totals (must equal the CSV): **46 cases** (P0 5 / P1 33 / P2 8). Execution strategy: 5 smoke and 41 full. Case types: 31 Functional Test, 15 Exception Test.
 
 ### 5.3 Label Dimensions
 
-Every case carries, in code: `feature=orchestration-center`, `environment=with-workload-cluster`, `components` (derived from `Component Deps`: `registry-center` on every row and `host-agent` on the five cases that drive a real host dispatch or report), `priority`, `execution` (`smoke` for the three P0 cases, `full` otherwise), and `skip-temporarily` only with an issue link. `language_profile:python` and `protocol_primitive:none` are recorded per case in the CSV Notes; the real A2A-T dispatch protocol is exercised indirectly through the Host Agent in the `execution-observation` and `dispatch-proof` cases rather than by a dedicated protocol row.
+Case labels record the feature, environment, actual component dependencies, priority and execution strategy. The five P0 cases run as smoke. The task-based generation, execution, dispatch and replay cases identify their protocol in the CSV.
 
 ### 5.4 Case Table
 
-The 25 cases are carried in `docs/plans/26-winter/testcases-orchestration-center.csv` (fixed 16 columns, UTF-8, RFC4180 quoting). Every row's Requirement Link carries the component requirement issue (orchestration-center#76 or #208, or the upstream PR when no requirement issue exists) joined with the integration-test tracking issue (#11). Field rules follow `docs/templates/testcases-template-fields.md`. Automation status: cases designed, automation in flight (target 2026-12-05); the `Automated Test` column stays empty until code merges.
+The 46 cases are carried in [testcases-orchestration-center.csv](testcases-orchestration-center.csv). The latest cases cover unified generation, template import and save, ranked search, stale role confirmation and scoped report ingestion. The CSV contains 14 merged Sandbox automation mappings. The storage and feature configuration cases use the profiles in §6.5.
 
 | Topic | Channel under test | Cases | Count |
 |------|------|------|------|
 | `sandbox-verify` | `POST /rest/v1/orchestrate/sandbox/{workflow_id}/run`, `GET/DELETE /rest/v1/orchestrate/sandbox/verifications[/{id}]`, `GET .../verifications/{id}/events`, `GET/PUT /rest/v1/orchestrate/sandbox/templates/{workflow_id}`, `GET /rest/v1/registry-center/agent-cards[/{organization}/{name}]` | 001-015 | 15 |
-| `execution-observation` | `POST /api/v1/execution-events` (CloudEvents batch), `GET /api/v1/executions[/{execution_id}]`, `GET /rest/v1/orchestrate/execution-records[/{execution_id}]`, `GET /api/v1/executions/{execution_id}/events`, `GET /rest/v1/orchestrate/executions/{execution_id}/events?view=timeline`, `GET /rest/v1/orchestrate/executions/{execution_id}/stream` | 001-003 | 3 |
+| `execution-observation` | `POST /api/v1/execution-events` (CloudEvents batch), `GET /api/v1/executions[/{execution_id}]`, `GET /rest/v1/orchestrate/execution-records[/{execution_id}]`, `GET /api/v1/executions/{execution_id}/events`, `GET /rest/v1/orchestrate/executions/{execution_id}/events?view=timeline`, `GET /rest/v1/orchestrate/executions/{execution_id}/stream` | 001-004 | 4 |
 | `psop-revision` | `GET /api/v1/orchestrate/psop/{psop_id}?revision=` | 001 | 1 |
 | `dispatch-proof` | dispatch metadata `__orch_center_dispatch__` / `__orch_psop_revision__` on `GET /rest/v1/orchestrate/execute?psop_id=`, Host Agent claim/report, `PSOP.workflow_host` | 001-002 | 2 |
 | `bpmn-export` | `GET /rest/v1/orchestrate/workflows/{workflow_id}/bpmn`, `GET /api/v1/orchestrate/psop/{psop_id}/bpmn` | 001 | 1 |
 | `solution-package` | `GET /rest/v1/orchestrate/solution-packages[/{pdf_filename}]`, `DELETE /rest/v1/orchestrate/solution-packages/{pdf_filename}` | 001 | 1 |
 | `role-catalog` | `GET /rest/v1/orchestrate/role-catalog[?catalog_version=]` | 001 | 1 |
-| `workflow-query` | `GET /rest/v1/orchestrate/workflows?limit=&offset=` (`pagination{offset,limit,has_more}`) | 001 | 1 |
+| `workflow-query` | `GET /rest/v1/orchestrate/workflows?limit=&offset=` (`pagination{offset,limit,has_more}`) | 001-002 | 2 |
+| `workflow-template` | `GET /rest/v1/orchestrate/templates`, `POST /templates/{template_id}/import` and explicit workflow save | 001 | 1 |
+| `workflow-generation` | `POST /rest/v1/orchestrate/generate-psop` plus PSOP detail and formal execution by ID | 001-002 | 2 |
+| `role-execution` | Role preview and confirmed SSE execution | 001 | 1 |
+| `storage-backend` | Authoring, Sandbox and execution reporting across storage backends | 001–002 | 2 |
+| `storage-deployment` | Backend readiness, runtime outage and cross-replica keyed execution | 001–002 | 2 |
+| `feature-configuration` | Retrieval, role admission, report identity, self-registration and TLS | 001–006 | 6 |
+| `api-channel` | Public authoring, execution by intent, history and authentication, plus internal registry-backed management | 001–005 | 5 |
 
-Requirement coverage: integration-test#11 -> `sandbox-verify-001` to `sandbox-verify-015` (15 cases, executable). Upstream #208 -> `execution-observation-001` to `-003`, `psop-revision-001`, `dispatch-proof-001` and `-002` (6 cases). Management-plane APIs without a dedicated upstream issue are traced to their PRs and flagged with `requirement_gap` in the CSV Notes: BPMN export -> PR #210, solution packages -> PR #215, role catalog -> PR #213-#214, workflows pagination -> PR #223. Tracking issue #10 (role-based orchestration) has no execution-semantics cases in this plan by design; its only coverage here is the two guard rails `role-catalog-001` (catalog read) and `sandbox-verify-015` (sandbox rejection). See §1.2.
+Requirement coverage follows the CSV `Requirement Link` and source evidence in `Notes`. Issue #11 tracks this plan, upstream #208 tracks PSOP revisions and execution reporting/dispatch, and issue #10 tracks the broader role-resolution acceptance beyond the preview/confirm scenario.
+
+#### Internal and external API coverage
+
+This matrix follows the routers mounted by `frontend_support_server.py` at `d78337da`. The internal and external clients exercise separate HTTP contracts on the center service.
+
+| Business path | Internal `/rest/v1/orchestrate` | External `/api/v1` | Case coverage |
+|---|---|---|---|
+| PSOP authoring | `/generate-psop`, `/parse-pdf`, template import, save and workflow detail | `/orchestrate/sop`, `/orchestrate/intent` and PSOP detail | `workflow-generation-001/002`, `workflow-template-001`, `api-channel-001` |
+| Search, detail and export | Intent single/top-N retrieval, workflow pagination/detail, BPMN export | `/orchestrate/search`, PSOP by ID/revision and BPMN | `api-channel-002`, `workflow-query-001/002`, `psop-revision-001`, `bpmn-export-001` |
+| Execution | Sandbox, declared-host execution, raw host dispatch, role preview/confirmation | Execute saved PSOP by ID or select by task and execute | `sandbox-verify-001–015`, `dispatch-proof-001/002`, `role-execution-001`, `workflow-generation-001`, `api-channel-002` |
+| Reporting and records | Execution record list/detail/admin deletion, REST events and SSE replay | `POST /execution-events`, execution list/detail and REST events | `execution-observation-001–004`, `api-channel-003` |
+| Access and management | Cookie login/logout/check, self-registration, AgentCards list/update/delete | Account Bearer token/logout and configured external auth profiles | `api-channel-004/005`, `feature-configuration-004/005/006` |
+
+Compatibility authoring aliases (`/generate-from-*` and `/psops`), internal user administration/password-change routes and ancillary health probes have component-level verification or deployment checks. This matrix does not claim dedicated FIT for every alias. Cluster-specific history ownership parity is outside the SDK-observation alias case. The unmounted dedicated durable-run routes are recorded in §6.5.
 
 ### 5.5 Case Design Requirements
 
@@ -193,12 +229,12 @@ Requirement coverage: integration-test#11 -> `sandbox-verify-001` to `sandbox-ve
 
 | Item | Value |
 |----|------|
-| Deployment mode | K8s workload cluster (Helm) or the compose stack; both give the same two service endpoints |
-| Orchestration Center | `http://<host>:5001`, `persistence_mode=file` (files under `data/workflow_storage/`), `agent_registry_url` pointing at Registry Center |
+| Test topology | Compose or workload cluster hosts the test services. Application `deployment_mode=single` or `cluster` defines the process and storage behavior independently. |
+| Orchestration Center | Port 5001; use `persistence_mode=file` for existing Sandbox smoke and the selected backend for §6.5 profiles. Set `agent_registry_url` for registry-dependent cases. |
 | Registry Center | `http://<host>:5000`, token-protected `/rest/v1/registry-center/*` (only `/keys` bypasses the token middleware; registration requires an administrator or vendor-agent credential) |
-| Sample agents | Host Agent registered as `Host Agent` (config key `workflow_host_agent_name`); a second Host Agent `host-b` is registered for the declared-host dispatch case; domain agents are not needed |
-| Sandbox storage | Reports `data/workflow_storage/sandbox/reports/<verification_id>.json`, templates `data/workflow_storage/sandbox/templates/<workflow_id>.json` |
-| Execution observation storage | `data/workflow_storage/execution_observation.sqlite3` with the `versions` / `runs` / `events` / `task_ids` / `steps` / `attempts` tables (SQLite by default; MySQL and PostgreSQL run the same handlers); run artifacts under `data/workflow_storage/runs/` |
+| Sample agents | Register a fixture Host Agent under the name declared by the PSOP SelfLoop, plus a second host for the declared-host check. Use real Task-T mock agents for formal execution and SDK report cases. |
+| Sandbox storage | Operational reports and templates live under the data root in file mode or in the selected SQL document store. Bundled workflow templates are read-only assets. |
+| Execution observation storage | File mode uses `execution_observation.sqlite3` under the workflow storage root. PostgreSQL and MySQL use `observation_*` tables in the selected database. |
 | Bundled seed data | Solution packages `samples/solution_packages/*.json` (19 packages, imported once in file mode when `TESTING` is unset) and the SPG role catalog `etc/config/role_catalog/spg-v1.json` (76 roles / 88 skills, addressed by `role_catalog_path`) |
 | Environment provider | Integration Testing WG |
 
@@ -210,8 +246,8 @@ Requirement coverage: integration-test#11 -> `sandbox-verify-001` to `sandbox-ve
 | Orchestration Center auth | Admin account; `POST /rest/v1/orchestrate/auth/login` sets `Set-Cookie: session_token` (HttpOnly) and no longer returns the token in the body - the cookie value is sent as `Authorization: Bearer <value>` (`orchestrate/server/auth.py`, `orchestrate/server/frontend_support_server.py`). The middleware protects `/rest/v1/orchestrate` and `/psops`; `/api/v1/execution-events` is exempt because the Host Agent reports with its own execution token | Required by every internal-API step |
 | Host Agent (reporting + dispatch proof) | `host_agent` process from the `orchestration-center` repository; `OPENAN_CENTER_EVENTS_URL`, `OPENAN_EXECUTION_HOSTS` (reporting-source allow-list), `OPENAN_EXECUTION_TOKEN`, `OPENAN_EXECUTION_SOURCE`, `OPENAN_EXECUTION_SPOOL` and `OPENAN_CENTER_DISPATCH_KEY` are available to fixtures exercising the standalone host process | The reporting smoke case uses an SDK host driver with its center credential and a deterministic remote stub. Signed-dispatch cases use the shared key. The ingest rejection fixture uses a scoped source credential |
 | Workflow Engine SDK (python) | `workflow_exec_engine 0.1.2`: `ExecutionReporter` (CloudEvents batch reporting) and `load_psop(..., revision=)` | The Host Agent and the center must run the same contract version; a mixed-version cluster is rejected on purpose by `execution-observation-002` |
-| LLM endpoint | `etc/config/models.yaml` + `.env` keys, or a mock endpoint | Not used by these cases (PSOPs are created directly, not generated from intent), so no case depends on LLM output |
-| Persistence backend | `persistence_mode=file` for FIT; PostgreSQL/MySQL run the same handlers | Sandbox sessions, templates and the execution observation store are file-backed in all modes |
+| Model endpoints | Deterministic chat, embed and rerank fixtures as required by the profile | Generation and retrieval cases assert graph structure, ranking and call traces. |
+| Persistence backend | File, real PostgreSQL and real MySQL | Use the isolated roots and disposable SQL schemas in §6.5. |
 
 ### 6.3 Test Data
 
@@ -231,17 +267,71 @@ Requirement coverage: integration-test#11 -> `sandbox-verify-001` to `sandbox-ve
 
 New in this refresh (names only; values are centralised in `e2e/.env.template` by the environment work stream): `OPENAN_EXECUTION_HOSTS`, `OPENAN_CENTER_EVENTS_URL`, `OPENAN_EXECUTION_TOKEN`, `OPENAN_EXECUTION_SOURCE`, `OPENAN_EXECUTION_SPOOL`, `OPENAN_CENTER_DISPATCH_KEY`, `OPENAN_PSOP_ACCESS_TOKEN`. New variables introduced by this plan must be synchronised to `e2e/.env.template` and documented in the e2e README; secrets never appear in tracked files (Framework §6.6).
 
+### 6.5 Storage and configuration profiles
+
+Source baseline `orchestration-center@d78337da`. Run each mapped profile with isolated data and a clean process, retaining storage only where a step verifies restart or replica sharing. Record effective settings, backend evidence and workflow/execution IDs with secrets redacted.
+
+| Profile | Effective deployment | FIT cases |
+|---|---|---|
+| ST-FILE | `persistence_mode=file`, `deployment_mode=single`, isolated `ORCH_DATA_DIR` | `storage-backend-001/002` |
+| ST-PG | PostgreSQL, single, disposable real database | `storage-backend-001/002` and runtime fault in `storage-deployment-001` |
+| ST-MY | MySQL, single, disposable real database | `storage-backend-001/002` and runtime fault in `storage-deployment-001` |
+| ST-PG-CLUSTER | PostgreSQL, cluster, two replicas and one initialized schema | `storage-deployment-002` |
+| ST-MY-CLUSTER | MySQL, cluster, two replicas and one initialized schema | `storage-deployment-002` |
+| ST-INVALID | Unknown backend, file + cluster, PostgreSQL/MySQL + cluster without required schema | `storage-deployment-001` |
+
+The cluster case uses the mounted `GET /api/v1/orchestrate/execute/{psop_id}` with `Idempotency-Key` and `Last-Event-ID`. A client that omits the key receives 428 on submission. The shipped app does not mount the dedicated `/runs` routers. The role confirmation route omits the request object required by the cluster execution branch and returns 503 in cluster mode. Dedicated run APIs and cluster role confirmation require product follow-up before those combinations can be accepted. Storage migration and rollback remain deployment-specific verification.
+
+#### Retrieval profiles
+
+The columns represent `retrieval.vector.enabled`, `retrieval.vector.rerank`, `retrieval.vector.llm_final` and `retrieval.vector.strict`. Use `retrieval.llm.thinking=true` unless specified.
+
+| Profile | Storage | Vector / rerank / final LLM / strict | Expected path |
+|---|---|---|---|
+| RT-CATALOG | file, PostgreSQL, MySQL | off / off / on / off | Whole-catalog chat |
+| RT-VECTOR | file | on / off / off / off | Vector order |
+| RT-RERANK | PostgreSQL | on / on / off / off | Rerank order, no chat |
+| RT-LLM | MySQL | on / off / on / off | Chat chooses from recall |
+| RT-RERANK-LLM | file | on / on / on / off | Rerank then chat; valid empty choice stays empty |
+| RT-FALLBACK | PostgreSQL | on / off / off / off, thinking off, embed failure | Catalog chat with thinking disabled |
+| RT-STRICT | MySQL | on / off / off / on, embed failure | Public search error |
+| RT-RERANK-FAIL | file | on / on / off / off, reranker failure | Vector order |
+| RT-INVALID | file | vector on without embed, then rerank on without a rerank model | Startup refusal |
+
+`feature-configuration-001` runs the five valid pipelines. `feature-configuration-002` runs the fallback and startup failure profiles.
+
+#### Role, reporting and access profiles
+
+| Profile | Storage and effective settings | FIT case |
+|---|---|---|
+| ROLE-OFF | file, single, `disabled/testing`, approved catalog and valid key | `feature-configuration-003` |
+| ROLE-PRODUCTION | PostgreSQL, single, `pilot/production`, approved catalog and valid key | `feature-configuration-003` |
+| ROLE-PILOT | MySQL, single, `pilot/testing`, approved catalog, candidate registry, scope, authorized instances and shared pilot key | `feature-configuration-003` |
+| ROLE-NO-CATALOG | file, single, explicit empty `role_catalog_path` | `feature-configuration-003` |
+| OBS-ACCOUNT | file, single, account Bearer, `OPENAN_EXECUTION_HOSTS` unset | `feature-configuration-004`; both SQL profiles also covered by `storage-backend-002` |
+| OBS-BEARER-OFF / OBS-BEARER-ALLOWLIST | PostgreSQL, single, legacy `bearer`, `OPENAN_EXECUTION_HOSTS` unset / scoped report credential configured | `feature-configuration-004` |
+| OBS-MTLS-OFF / OBS-MTLS-ALLOWLIST | MySQL, single, legacy `mtls` over HTTPS with client verification, same allowlist contrast | `feature-configuration-004` |
+| AUTH-REGISTER-FILE / AUTH-REGISTER-PG / AUTH-REGISTER-MY | file, PostgreSQL, MySQL, each with `auth.register.enabled=false/true` | `feature-configuration-005` |
+| TLS-HTTP | file, account Bearer, loopback HTTP | `feature-configuration-006` |
+| TLS-HTTPS | PostgreSQL, account Bearer, HTTPS with `verify_client=false` | `feature-configuration-006` |
+| TLS-MTLS | MySQL, legacy `mtls`, HTTPS with `verify_client=true` | `feature-configuration-006` |
+| TLS-PROXY | file, account mode, trusted TLS proxy, explicit `public_scheme=https` and allowed browser origin | `feature-configuration-006` |
+
+Account reporting reuses the PSOP load credential. The allowlist profiles use a dedicated scoped reporting credential because the legacy PSOP query credentials do not yield a reporting source. Custom auth depends on the deployed provider. The existing dispatch-proof cases cover compatible host ownership separately. Rate-limit tuning, migration variants and observability SDK testing belong to their respective plans.
+
+The component repository defines real PostgreSQL/MySQL storage CI jobs and role, retrieval and observation tests. The real-SQL observation test is opt-in. The deployed FIT runs above require individual profile evidence.
+
 ---
 
 ## 7. Entry and Exit Criteria
 
 | Gate | Criteria | Source |
 |------|------|------|
-| TRR entry (into FIT) | P0/P1 pass rate = 100% over the 17 automatable P0/P1 cases (P0: `sandbox-verify-001`, `sandbox-verify-002`, `execution-observation-001`; P1: `sandbox-verify-003` to `-006`, `sandbox-verify-009` to `-011`, `sandbox-verify-015`, `execution-observation-002`, `psop-revision-001`, `dispatch-proof-001`, `dispatch-proof-002`, `bpmn-export-001`, `role-catalog-001`), P2 >= 80% over the 8 P2 cases (`sandbox-verify-007`, `-008`, `-012` to `-014`, `execution-observation-003`, `solution-package-001`, `workflow-query-001`), unit tests of the module not decreasing, image deployable, cases merged | Framework §8.1 |
+| TRR entry (into FIT) | All 38 P0/P1 cases in the CSV pass across their assigned profiles, including the five smoke cases. P2 pass rate is at least 80% over the eight P2 rows. Existing unit coverage is preserved, the image deploys and the cases are merged. | Framework §8.1 |
 | FIT exit | Overall pass rate >= 95% over the automatable cases, every failed case archived as an issue with `skip-temporarily`, report reviewed by the Integration Testing WG | Framework §8.2 |
 | SIT exit / release entry | SIT pass rate = 100% with no skips, 7x24h without P0/P1 failures, install/upgrade/rollback passed, no open P0 (P1 only with workarounds) | Framework §8.3 |
 
-Feature-specific exit condition: the three P0 cases (`sandbox-verify-001`, `sandbox-verify-002`, `execution-observation-001`) must pass unattended in `smoke` on the release candidate image before TRR.
+Feature-specific exit condition: the five P0 cases listed in §3.4 must pass unattended in `smoke` on the release candidate image before TRR.
 
 ---
 
@@ -249,7 +339,7 @@ Feature-specific exit condition: the three P0 cases (`sandbox-verify-001`, `sand
 
 - Severity and SLA per Framework §9.1 (P0: 24h response / fix in the current release; P1: 3 business days; P2: next release).
 - Each failed case is archived as an issue containing the sandbox report JSON (or the SSE transcript), the execution record, the request payload and backend logs.
-- Fix PRs must add a regression case to the matching topic and re-run all cases of this feature (25 this cycle).
+- Fix PRs must add a regression case to the matching topic and re-run all cases of this feature (46 this cycle).
 - A case that fails because the promised behaviour is not implemented yet is recorded as a product gap, not as a case defect.
 
 ---
@@ -260,8 +350,8 @@ Feature-specific exit condition: the three P0 cases (`sandbox-verify-001`, `sand
 |------|------|--------|--------|
 | Test plan review approved | 2026-11-25 | Integration Testing WG | This plan merged into `docs/plans/26-winter/` |
 | Case table and plan refresh (v0.4) | 2026-12-01 | Integration Testing WG | 25-case table plus this plan refreshed against `orchestration-center` main `e8d1b6fcf6` |
-| Case writing completed | 2026-12-05 | Integration Testing WG | `testcases-orchestration-center.csv` (25 cases, all `Automatable=Yes`) and the pytest modules under `e2e/orchestration-center/` (cases designed, automation in flight) |
-| TRR review | 2026-12-12 | Integration Testing WG | TRR conclusion (Test Checklist Chapter 1); gate set = the 17 P0/P1 cases listed in §7 |
+| Case writing completed | 2026-12-05 | Integration Testing WG | `testcases-orchestration-center.csv` (46 cases, all `Automatable=Yes`) and the pytest modules under `e2e/orchestration-center/` (cases designed, automation in flight) |
+| TRR review | 2026-12-12 | Integration Testing WG | TRR conclusion (Test Checklist Chapter 1); gate set = the 38 P0/P1 cases defined in §7 |
 | FIT completed / report review | 2026-12-18 | Integration Testing WG | Test report under `docs/reports/26-winter/` |
 
 ---
@@ -270,7 +360,7 @@ Feature-specific exit condition: the three P0 cases (`sandbox-verify-001`, `sand
 
 | Risk | Impact | Mitigation |
 |------|------|---------|
-| **Issue #10 (role-based orchestration execution semantics) remains out of scope**: upstream #74 was closed on 2026-11-30, but the role-to-instance mapping, the resolution snapshot and the `/role-execution/*` dispatch semantics still have no FIT plan (`integration-test#10`); `Task` already carries `binding`/`role_version`/`binding_group`, the 76-role catalog exists and the `/role-execution/preview` and `/role-execution/execute` routes are live, so the remaining gap is the execution mapping, not the abstraction | No FIT coverage for the #10 execution path until handover; the tracking issue must not be closed on this plan's account | This plan covers only the two guard rails (`role-catalog-001` and `sandbox-verify-015`); the #10 role-mapping case design is submitted as a follow-up PR and this plan is updated in the same change (Framework §4.2) |
+| Role authorization scope combinations, overrides and binding groups extend beyond the basic preview/confirm path | A passing `role-execution-001` covers stale fingerprint rejection and dispatch with a refreshed snapshot | Track broader role-resolution acceptance under [integration-test#10](https://github.com/project-openan/integration-test/issues/10) |
 | Sandbox routes are internal-only (`/rest/v1/orchestrate/sandbox/*`); they are not exposed on `/api/v1` | Automation must use the internal API and therefore needs an account session token; an external-API health check would misleadingly report the feature as absent | Cases use the internal API with a Bearer token; the fact is pinned by `tests/test_sandbox_api.py::test_sandbox_routes_are_not_exposed_by_external_api` |
 | The dry-run requires a non-empty Registry Center (otherwise `404 "No available agents found"`), so it cannot run as a pure stub-only offline dry-run | Sandbox cases fail for the wrong reason in a bare environment | Every sandbox case lists `registry-center` in `Component Deps` and registers its AgentCards in the case; the precondition states that agent endpoints are not started, which preserves the "no real agent contacted" property. The empty-registry contract itself is covered on purpose by `sandbox-verify-009` (dependency layer, `200` with an empty collection) and `sandbox-verify-010` (orchestration layer, deterministic `404`), which run against a deliberately empty store |
 | Stub templates saved with `PUT /sandbox/templates/{workflow_id}` are **not** automatically applied to a run; the run uses the `templates` array of the request body | A reviewer could expect persisted templates to drive the next dry-run | Case `sandbox-verify-006` asserts both behaviours explicitly (persistence via GET, application via the request body) so the actual contract is locked |
@@ -288,8 +378,8 @@ Feature-specific exit condition: the three P0 cases (`sandbox-verify-001`, `sand
 | Deliverable | Archive Path |
 |--------|---------|
 | Test plan (this document) | `docs/plans/26-winter/orchestration-center-test-plan.md` |
-| Case table CSV (25 cases, all executable) | `docs/plans/26-winter/testcases-orchestration-center.csv` |
-| Test code (25 cases: 15 `sandbox-verify` plus 10 observation/management-plane cases) | `e2e/orchestration-center/` (cases designed, automation in flight, target 2026-12-05) |
+| Case table CSV (46 designed cases) | `docs/plans/26-winter/testcases-orchestration-center.csv` |
+| Test code (14 merged Sandbox mappings) | `e2e/orchestration-center/` (cases designed, automation in flight, target 2026-12-05) |
 | Test report | `docs/reports/26-winter/` (template: `test-report-template.md`) |
 
 ---
@@ -326,4 +416,4 @@ Every CSV row ends with `verification source:` naming the `orchestration-center`
 
 ### C. Follow-up for tracking issue #10
 
-Role-based orchestration (issue #10, upstream #74, closed 2026-11-30) is out of scope for this plan because the role-to-instance execution mapping, the resolution snapshot and the `/role-execution/*` dispatch semantics have no FIT plan yet. The two guard rails are already covered here: `role-catalog-001` reads the bundled 76-role catalog, and `sandbox-verify-015` asserts that a role-bound PSOP is refused with `422 ROLE_SANDBOX_NOT_SUPPORTED`. When `integration-test#10` lands: submit the role-mapping case design as a follow-up PR against `docs/plans/26-winter/`, extend this plan (§1, §4, §5.2, §7) in the same change, and re-tier the new rows with `Automatable=Yes`.
+`role-execution-001` covers preview, stale fingerprint denial without dispatch, and a fresh confirmation with one host dispatch. Broader role resolution combinations remain tracked in [integration-test#10](https://github.com/project-openan/integration-test/issues/10).
