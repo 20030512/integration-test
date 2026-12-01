@@ -1,0 +1,18 @@
+# Deterministic test model wiring for the orchestration-center e2e package.
+#
+# Start the center with:
+#   LLM_CONFIG_FILE=<this file>  LLM_CHAT_API_KEY=<the same secret as e2e/.env>
+# and start the stub (the pytest session does this automatically):
+#   python drivers/model_stub.py --port 18993 --records <evidence>.json \
+#     --api-key <the same secret>
+#
+# No secret lives in this file: the key is injected through the named
+# environment variable on the center process (api_key_env).
+models:
+  chat:
+    provider: openai_compatible
+    model: e2e-stub-chat
+    url: http://127.0.0.1:18993/v1/chat/completions
+    api_key_env: LLM_CHAT_API_KEY
+    timeout: 30
+    verify_ssl: false

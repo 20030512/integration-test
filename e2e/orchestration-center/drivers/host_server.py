@@ -62,6 +62,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--records", required=True, help="intake capture JSONL")
     parser.add_argument("--state-output", required=True, help="final state JSON on exit")
     parser.add_argument("--spool", default="", help="execution-reporter spool directory")
+    parser.add_argument("--role-execution-mode", default="disabled",
+                        help="HostAgentConfig.role_execution_mode (role pilot: pilot)")
+    parser.add_argument("--deployment-environment", default="production",
+                        help="HostAgentConfig.deployment_environment (role pilot: testing)")
     return parser.parse_args()
 
 
@@ -226,6 +230,8 @@ async def main_async(args: argparse.Namespace) -> dict:
             orchestration_url=center_url,
             registry_url=registry_url,
             ssl_verify=False,
+            role_execution_mode=args.role_execution_mode,
+            deployment_environment=args.deployment_environment,
         ),
         control_point_factory=control_point_factory,
         execution_reporter=reporter,

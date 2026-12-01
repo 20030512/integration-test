@@ -62,6 +62,24 @@ class OcConfig:
     driver_python: str
     oc_repo_path: str
     solution_packages_dir: str
+    # ---- this round: batch A (model stub, role pilot, scoped ingest) ----
+    model_stub_port: int
+    llm_chat_api_key: str
+    role_dispatch_key: str
+    technical_port_a: int
+    technical_port_b: int
+    execution_token_a: str
+    execution_source_a: str
+    execution_token_b: str
+    execution_source_b: str
+
+
+def _port(name: str, default: str) -> int:
+    raw = _setting(name, default)
+    try:
+        return int(raw)
+    except ValueError:
+        raise OcConfigError(f"{name} must be a port number, got {raw!r}")
 
 
 def oc_config() -> OcConfig:
@@ -95,4 +113,20 @@ def oc_config() -> OcConfig:
         oc_repo_path=_setting("OC_REPO_PATH"),
         # The center's solution-packages store directory (file-mode deployments).
         solution_packages_dir=_setting("OC_SOLUTION_PACKAGES_DIR"),
+        # Deterministic model stub (fixtures/models-stub.yaml points here; the
+        # center runs LLM_CONFIG_FILE=<that file> + LLM_CHAT_API_KEY=<key>).
+        model_stub_port=_port("OC_MODEL_STUB_PORT", "18993"),
+        llm_chat_api_key=_setting("LLM_CHAT_API_KEY"),
+        # Role-pilot dispatch signature key (center AND host driver, >= 32 bytes).
+        role_dispatch_key=_setting("ORCH_ROLE_DISPATCH_KEY"),
+        # The deterministic role-pilot instance ports (must match
+        # fixtures/role-registry-e2e.json on the standard deployment).
+        technical_port_a=_port("OC_TECHNICAL_PORT_A", "18991"),
+        technical_port_b=_port("OC_TECHNICAL_PORT_B", "18992"),
+        # Per-source ingest credentials for the scoping case (the center runs
+        # OPENAN_EXECUTION_HOSTS with one pinned entry per source).
+        execution_token_a=_setting("OPENAN_EXECUTION_TOKEN_A"),
+        execution_source_a=_setting("OPENAN_EXECUTION_SOURCE_A"),
+        execution_token_b=_setting("OPENAN_EXECUTION_TOKEN_B"),
+        execution_source_b=_setting("OPENAN_EXECUTION_SOURCE_B"),
     )
