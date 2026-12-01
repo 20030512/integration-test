@@ -82,7 +82,7 @@ transmission workbench agent (host_agent + workflow-exec-engine, embeds a2a-t-sd
 | Component | Role in S4 | Constraint |
 | --- | --- | --- |
 | `registry-center` (HTTPS :5000) | Registration / discovery of workbench and SPN agents | mTLS client identity (`REGISTRY_CLIENT_CERT/KEY/CA_CERT`) |
-| `orchestration-center` (:5001) | Approach B workflow composition/retrieval and driven invocation | `workflow-exec-engine>=0.1.1,<0.2`, `a2a-t-sdk>=1.2.0,<2`; runtime dependency on registry-center |
+| `orchestration-center` (:5001) | Approach B workflow composition/retrieval and driven invocation | `workflow-exec-engine>=0.1.2,<0.2`, `a2a-t-sdk>=1.2.0,<2`; runtime dependency on registry-center |
 | Transmission workbench agent (`host_agent` + `workflow-exec-engine`) | Diagnosis driver; supports both integration approaches | Embeds `a2a-t-sdk`; approach selection mechanism per §9 item 2 |
 | SPN domain agent | Sample mock agent with S4 line-data scenario payloads | Registered into Registry Center; endpoints via `MOCK_AGENTS_HOST` / `SAMPLE_AGENTS_HOST` |
 | 10086 / EOMS / WAIMO stubs | Ticket intake source; conclusion receiver | Test-side stubs; ticket schema per §9 item 3 |
@@ -104,6 +104,7 @@ Reuse `e2e/.env.template` (Framework §6.6):
 | `MOCK_AGENTS_HOST`, `SAMPLE_AGENTS_HOST` | Workbench agent and SPN domain agent endpoints |
 | `IMAGE_REGISTRY`, `IMAGE_TAG` | RC build under test |
 | `EVIDENCE_DIR` | Failure scene preservation |
+| `OPENAN_CENTER_DISPATCH_KEY`, `OPENAN_EXECUTION_HOSTS`, `OPENAN_EXECUTION_SOURCE`, `OPENAN_EXECUTION_TOKEN`, `OPENAN_CENTER_EVENTS_URL`, `OPENAN_EXECUTION_SPOOL`, `OPENAN_PSOP_ACCESS_TOKEN` | Fixed dispatch mode, and host-side reporting for the direct path (002); variables added to `e2e/.env.template` by the 26-winter SIT refresh |
 
 New variables, if the lab exposes the stubs/workbench as services (introduce in the same PR that updates `e2e/.env.template` and README): `WAIMO_STUB_URL`, `WORKBENCH_AGENT_URL`, `EXPERT_CONFIRM_STUB_URL`. Intake/confirmation stubs may reuse the S2 stub pattern (ticket intake + write-back receiver) to avoid duplicate infrastructure.
 
@@ -147,7 +148,7 @@ The matrix records runtime path dependencies, not scenario-wide blanket labels. 
 - Status: **Draft**; blocked by §9 items 1 (conclusion), 3 (ticket), and 4 (line-data) contracts.
 - Requirement: https://github.com/project-openan/integration-test/issues/34
 - Component Deps: `orchestration-center`, `registry-center`, `a2a-t-sdk`, `workflow-exec-engine`, `mockagent`.
-- Preconditions: RC centers are deployed; workbench and SPN agents are registered; the approach-B workflow is imported with a known ID; scenario (a) has fixed far-end abnormal transmit power and near-end normal values and expected classification `far_end_optical_module_fault`; intake and evidence capture are reset; `USE_MOCK_LLM=true`.
+- Preconditions: RC centers are deployed; workbench and SPN agents are registered; the approach-B workflow is imported with a known ID; scenario (a) has fixed far-end abnormal transmit power and near-end normal values and expected classification `far_end_optical_module_fault`; intake and evidence capture are reset; `USE_MOCK_LLM=true`; the dispatch mode is fixed to exactly one of center-compatible dispatch (`OPENAN_CENTER_DISPATCH_KEY`) or host self-scheduled reporting (`OPENAN_EXECUTION_HOSTS` plus a source token), and the chosen mode and where it is recorded are documented.
 - Steps:
   1. Submit the scenario-(a) complaint through the intake stub and record its ticket ID.
   2. Capture workflow retrieval, task events, and terminal state for that ticket using framework wait/retry.
@@ -155,7 +156,7 @@ The matrix records runtime path dependencies, not scenario-wide blanket labels. 
 - Assertions:
   - Step 1: exactly one ticket is accepted and all captured execution records reference its ID.
   - Step 2: the executed workflow ID equals the imported ID; task peer identities include workbench and SPN agent; terminal state is `complete`.
-  - Step 3: classification equals `far_end_optical_module_fault`; far-end and near-end evidence fields exactly equal scenario-(a) fixture values; the log contains zero restoration, repair, or NE write commands.
+  - Step 3: classification equals `far_end_optical_module_fault`; far-end and near-end evidence fields exactly equal scenario-(a) fixture values; the log contains zero restoration, repair, or NE write commands; the execution records used by the assertions are the merged internal-record plus observation-record view, consistent with the fixed dispatch mode.
 - finally/Cleanup: in `finally`, delete the test execution/workflow, reset scenario and stub state, and clear event capture. Assert the ticket/workflow no longer exists, the SPN scenario is baseline, and no execution or NE write remains active; cleanup failure fails the case.
 - Automation: `e2e/system-integration/spn-line-diagnosis/test_spn_line_diagnosis.py::test_orchestrated_optical_fault_returns_fixture_conclusion` (planned after contract confirmation).
 
@@ -163,17 +164,19 @@ The matrix records runtime path dependencies, not scenario-wide blanket labels. 
 - Status: **Draft**; blocked by §9 items 2 (direct-approach selection), 1 (conclusion), 3 (ticket), and 4 (line-data) contracts.
 - Requirement: https://github.com/project-openan/integration-test/issues/34
 - Component Deps: `registry-center`, `a2a-t-sdk`, `workflow-exec-engine`, `mockagent`; `orchestration-center` is not in this invocation path.
-- Preconditions: workbench and SPN agents are registered; the workbench is explicitly configured for direct invocation; scenario (a) has fixed far-end abnormal transmit power and near-end normal values and expected classification `far_end_optical_module_fault`; orchestration execution capture is armed to prove non-participation; `USE_MOCK_LLM=true`.
+- Preconditions: workbench and SPN agents are registered; the workbench is explicitly configured for direct invocation and the PSOP declared workflow_host equals the workbench being directly invoked; the directly invoked host has a reporting source and token configured (`OPENAN_EXECUTION_SOURCE`/`OPENAN_EXECUTION_TOKEN`) and reports into the center observation store; scenario (a) has fixed far-end abnormal transmit power and near-end normal values and expected classification `far_end_optical_module_fault`; intake capture is armed and orchestration non-participation is proven from the host-reported observation store, not by driving the orchestration path; the dispatch mode is fixed to exactly one of center-compatible dispatch (`OPENAN_CENTER_DISPATCH_KEY`) or host self-scheduled reporting (`OPENAN_EXECUTION_HOSTS` plus a source token), and the chosen mode and where it is recorded are documented.; `USE_MOCK_LLM=true`.
 - Steps:
   1. Submit a scenario-(a) complaint and record its ticket ID.
   2. Capture direct task events.
-  3. Query orchestration execution records until the diagnosis terminates.
+  3. Read the host-reported execution record from the observation store until the diagnosis terminates; the center observes this path and does not drive it.
   4. Retrieve the conclusion, evidence, and complete command/event log.
+  5. Attempt to execute a PSOP declared for a different host against the direct-invocation workspace.
 - Assertions:
   - Step 1: the ticket is accepted and the workbench selects approach A for its execution.
-  - Steps 2 and 3: task events identify workbench as caller and SPN agent as peer; no orchestration-driven execution or workflow ID exists for the ticket; terminal state is `complete`.
+  - Steps 2 and 3: task events identify workbench as caller and SPN agent as peer; the host-reported execution record is the only evidence source; no orchestration-driven execution or workflow ID exists for the ticket; terminal state is `complete`.
   - Step 4: classification equals `far_end_optical_module_fault`; far-end and near-end evidence exactly equal scenario-(a) fixture values; zero restoration, repair, or NE write commands occur.
-- finally/Cleanup: in `finally`, reset approach selection, scenario and stubs, and remove test execution records. Assert the ticket has no remaining execution, direct selection is reset, scenario data is baseline, and no orchestration record was created during cleanup; cleanup failure fails the case.
+  - Step 5: the PSOP declared for a different host is rejected with a declared-host mismatch error and no task is created.
+- finally/Cleanup: in `finally`, reset approach selection, scenario and stubs, and remove test execution records. Assert the ticket has no remaining execution, direct selection is reset, scenario data is baseline, no orchestration-driven record exists, and the host-reported record is removed with the test execution; cleanup failure fails the case.
 - Automation: `e2e/system-integration/spn-line-diagnosis/test_spn_line_diagnosis.py::test_direct_optical_fault_returns_fixture_conclusion_without_orchestration` (planned after contract confirmation).
 
 **003 - Approach equivalence (P1)**
