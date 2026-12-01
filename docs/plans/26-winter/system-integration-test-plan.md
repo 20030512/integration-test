@@ -116,7 +116,9 @@ The case-level `Status` and `Execution` columns in each specification are author
 ### 5.1 Numbering Rules
 
 - Case IDs follow `[SIT-<scenario>-<number>]` and are globally unique;
+- Each scenario numbers its own cases from `001`; a variant of an existing scenario stays in that scenario (for example the reporting-bypass row is `[SIT-execution-observation-002]`) instead of inventing a new slug;
 - S1 continues from the existing `[SIT-complaint-handling-001]` template example without renumbering;
+- SIT automation files follow the SIT-local layout `e2e/system-integration/<scenario>/test_<scenario>.py` with functions `test_<action>_<expected_result>`; this per-scenario directory groups cases that share the same closed loop and is a deliberate deviation from Framework §6.2's flat `system-integration/test_<scenario>.py`, to be confirmed by the Integration Testing WG.
 - This plan contains 49 case-table rows: 42 designed cases across the five scenario specifications (P0 10 / P1 23 / P2 9) and 7 proposed cross-cutting candidates pending WG approval (P0 2 / P1 3 / P2 2); the table total is P0 12 / P1 26 / P2 11.
 
 ### 5.2 Priority Definitions

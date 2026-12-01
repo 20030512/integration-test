@@ -111,15 +111,15 @@ The seven candidates below cover cross-cutting 26-winter capabilities that no S1
 
 | # | Proposed scenario | Proposed slug | Candidate rows | Priority | Scope in one line |
 | --- | --- | --- | --- | --- | --- |
-| P1 | Execution observation | `execution-observation` | `[SIT-execution-observation-001]`; `[SIT-execution-observation-bypass-002]` (bypass variant, folded into this scenario) | P0 | Host-reported execution events reach the center through `/api/v1/execution-events`, reporting outage never affects business execution, and REST replay, SSE replay, and the portal show the same execution |
-| P2 | Declared host dispatch | `declared-host-dispatch` | `[SIT-declared-host-dispatch-003]` | P1 | Explicit, SelfLoop-implicit, and conflicting host declarations drive retrieval ranking and dispatch landing, and the center and SDK semantics must agree |
-| P3 | Execution center view | `execution-center-view` | `[SIT-execution-center-view-004]` | P1 | All, fuzzy, and exact modes, the exact-search Execute action, and timeline/execution records are consistent with the center dispatch and observation records |
-| P4 | SPG role execution | `spg-role-execution` | `[SIT-spg-role-execution-005]` | P1 | The 76-role SPG catalog generates and resolves a role-bound PSOP to a card snapshot whose execution terminal state matches the snapshot |
-| P5 | Agent liveness heartbeat | `agent-liveness-heartbeat` | `[SIT-agent-liveness-heartbeat-006]` | P2 | Heartbeat-driven healthy/suspect/offline transitions converge discovery and dispatch, and heartbeat recovery restores discoverability without misjudging completed business |
-| P6 | Workflow authoring round-trip | `workflow-authoring-roundtrip` | `[SIT-workflow-authoring-roundtrip-007]` | P2 | Solution package or BPMN export, swimlane/interaction-topology preview, and execution produce the same graph edges |
+| P1 | Execution observation | `execution-observation` | `[SIT-execution-observation-001]`; `[SIT-execution-observation-002]` (bypass variant, folded into this scenario) | P0 | Host-reported execution events reach the center through `/api/v1/execution-events`, reporting outage never affects business execution, and REST replay, SSE replay, and the portal show the same execution |
+| P2 | Declared host dispatch | `declared-host-dispatch` | `[SIT-declared-host-dispatch-001]` | P1 | Explicit, SelfLoop-implicit, and conflicting host declarations drive retrieval ranking and dispatch landing, and the center and SDK semantics must agree |
+| P3 | Execution center view | `execution-center-view` | `[SIT-execution-center-view-001]` | P1 | All, fuzzy, and exact modes, the exact-search Execute action, and timeline/execution records are consistent with the center dispatch and observation records |
+| P4 | SPG role execution | `spg-role-execution` | `[SIT-spg-role-execution-001]` | P1 | The 76-role SPG catalog generates and resolves a role-bound PSOP to a card snapshot whose execution terminal state matches the snapshot |
+| P5 | Agent liveness heartbeat | `agent-liveness-heartbeat` | `[SIT-agent-liveness-heartbeat-001]` | P2 | Heartbeat-driven healthy/suspect/offline transitions converge discovery and dispatch, and heartbeat recovery restores discoverability without misjudging completed business |
+| P6 | Workflow authoring round-trip | `workflow-authoring-roundtrip` | `[SIT-workflow-authoring-roundtrip-001]` | P2 | Solution package or BPMN export, swimlane/interaction-topology preview, and execution produce the same graph edges |
 
 Notes:
 
 - The slugs above are proposals. A slug change becomes effective only after IT WG approval, and the candidate case IDs are provisional until then.
-- `execution-observation-bypass` is not a separate scenario: the bypass case asserts that reporting never affects business execution, which is one property of the same closed loop, so it is registered as candidate row M2 inside `execution-observation`.
+- The bypass variant is not a separate scenario and never gets its own ID segment: the bypass case asserts that reporting never affects business execution, which is one property of the same closed loop, so it is registered as candidate row M2 inside `execution-observation`.
 - Proposed scenarios have no specification file until approval; their design detail lives in the candidate CSV rows and in the audit evidence cited there.
