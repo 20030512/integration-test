@@ -11,7 +11,7 @@
 |---|---|---|---|
 | v0.1 | 2026-11-19 | Integration Testing WG | Initial plan and 28-case table for the `26-winter` window |
 | v0.2 | 2026-11-23 | Integration Testing WG | Case-table review pass (53 lines changed); the source commit did not bump the version or the date |
-| v0.3 | 2026-12-01 | Integration Testing WG | Refresh to `openan-portal@b30ab74905`: navigation baseline 5 flat + 3 group / 10 leaves / 8 buttons, 5 stale navigation cases rewritten, 10 cases added (28 → 38), plugin deadline 15 s → 60 s, observation-center bundle 1.0.0 → 1.19.5, plan-level scope/risk/totals refresh |
+| v0.3 | 2026-12-01 | Integration Testing WG | Refresh to `openan-portal@b30ab74905`: navigation baseline 5 flat + 3 group / 10 leaves / 8 buttons, 5 stale navigation cases rewritten, 9 cases added (28 → 37), plugin deadline 15 s → 60 s, observation-center bundle 1.0.0 → 1.19.5, plan-level scope/risk/totals refresh |
 
 ---
 
@@ -120,9 +120,9 @@ Aligned with Framework §10; applicable to this feature:
 
 ### 3.4 Automation Strategy
 
-- All 38 cases are designed and automatable (`Automatable=Yes`, `language_profile:js`); automation is still in flight — `e2e-frontend/openan-portal/` carries only `.gitkeep` at this revision, so the CSV `Automated Test` column is intentionally empty and no "already automated" claim is made. UI automation lands in `e2e-frontend/openan-portal/` (target 2026-12-04 per §9).
+- All 37 cases are designed and automatable (`Automatable=Yes`, `language_profile:js`); automation is still in flight — `e2e-frontend/openan-portal/` carries only `.gitkeep` at this revision, so the CSV `Automated Test` column is intentionally empty and no "already automated" claim is made. UI automation lands in `e2e-frontend/openan-portal/` (target 2026-12-04 per §9).
 - Code location: `e2e-frontend/openan-portal/` with one spec per topic — `test-portal-shell.spec.ts`, `test-subapp-mount.spec.ts`, `test-plugin-registry.spec.ts`; helpers (API fixture client, login, plugin-manifest reader) under `e2e-frontend/openan-portal/fixtures/`.
-- `execution` label layering: `smoke` (8 cases, PR gate) / `full` (30 cases, Daily) — every P0 core acceptance case uses `smoke`; the two P0 failure-isolation cases (`subapp-mount-007`, `plugin-registry-007`), the 60 s deadline case (`plugin-registry-012`) and ordinary UI P1/P2 use `full`, while the cheap API gates (`plugin-registry-013`, `subapp-mount-013`) stay in `smoke`.
+- `execution` label layering: `smoke` (8 cases, PR gate) / `full` (29 cases, Daily) — every P0 core acceptance case uses `smoke`; the two P0 failure-isolation cases (`subapp-mount-007`, `plugin-registry-007`), the 60 s deadline case (`plugin-registry-012`) and ordinary UI P1/P2 use `full`, while the cheap API gates (`plugin-registry-013`, `subapp-mount-013`) stay in `smoke`.
 - Labels per case: `feature=openan-portal`, `environment=with-workload-cluster`, `components` (from `Component Deps`), `priority`, `execution`. Any temporary skip must reference an issue.
 - On failure the scene is preserved: Playwright trace, screenshot, console log, network log (HAR) and the captured API responses.
 
@@ -148,7 +148,7 @@ Aligned with Framework §10; applicable to this feature:
 
 ### 5.1 Numbering Rules
 
-- FIT cases: `[FIT-openan-portal-<topic>-<NNN>]`, topics `portal-shell`, `subapp-mount`, `plugin-registry` (9 / 14 / 15 cases, continuous from 001)
+- FIT cases: `[FIT-openan-portal-<topic>-<NNN>]`, topics `portal-shell`, `subapp-mount`, `plugin-registry` (9 / 13 / 15 cases, continuous from 001)
 - SIT cases for this feature will use `SIT-portal-<NNN>` and belong to the release test plan
 - Automation mapping: `test-portal-shell.spec.ts` (portal-shell), `test-subapp-mount.spec.ts` (subapp-mount), `test-plugin-registry.spec.ts` (plugin-registry)
 
@@ -157,7 +157,7 @@ Aligned with Framework §10; applicable to this feature:
 | Priority | Definition | Pass Rate Requirement |
 |--------|------|-----------|
 | P0 | Blocks the portal entry or the core mounted-sub-app path (8 cases) | 100% (TRR entry and release gate) |
-| P1 | Major shell capability or sub-app navigation impaired, workaround exists (22 cases) | 100% |
+| P1 | Major shell capability or sub-app navigation impaired, workaround exists (21 cases) | 100% |
 | P2 | General scenarios and business negatives (8 cases) | ≥80% |
 
 ### 5.3 Label Dimensions
@@ -166,7 +166,7 @@ Every case must carry the full set of labels in code: `feature=openan-portal`, `
 
 ### 5.4 Case Table
 
-Cases are carried in the 16-column CSV archived in the same directory: [`testcases-openan-portal.csv`](testcases-openan-portal.csv) — **38 cases** total: `portal-shell` 9, `subapp-mount` 14, `plugin-registry` 15; priority split P0 8 / P1 22 / P2 8; case-type split Functional 29 / Exception 9. The runtime navigation baseline for every navigation assertion is **5 flat + 3 group buttons / 10 menu leaves / 8 buttons** (`openan-portal@b30ab74905`, 2026-12-01): a case derives the button/leaf set from the enabled manifests and re-baselines the expected numbers only when a manifest changes, so a stale flat count cannot silently pass. P0/P1 rows all carry the tracking issue link for requirement traceability; the five navigation cases rewritten in v0.3 and the new navigation cases repeat the baseline at the end of their `Notes`. Every row ends with a cleanup step that also asserts the restored state (session cleared, fixture AgentCard deleted and re-queried as 404, plugin re-enabled, interception removed).
+Cases are carried in the 16-column CSV archived in the same directory: [`testcases-openan-portal.csv`](testcases-openan-portal.csv) — **37 cases** total: `portal-shell` 9, `subapp-mount` 13, `plugin-registry` 15; priority split P0 8 / P1 21 / P2 8; case-type split Functional 28 / Exception 9. The runtime navigation baseline for every navigation assertion is **5 flat + 3 group buttons / 10 menu leaves / 8 buttons** (`openan-portal@b30ab74905`, 2026-12-01): a case derives the button/leaf set from the enabled manifests and re-baselines the expected numbers only when a manifest changes, so a stale flat count cannot silently pass. P0/P1 rows all carry the tracking issue link for requirement traceability; the five navigation cases rewritten in v0.3 and the new navigation cases repeat the baseline at the end of their `Notes`. Every row ends with a cleanup step that also asserts the restored state (session cleared, fixture AgentCard deleted and re-queried as 404, plugin re-enabled, interception removed).
 
 ### 5.5 Case Design Requirements
 
@@ -219,7 +219,7 @@ Runtime navigation baseline for the deployed stack (`openan-portal@b30ab74905`, 
 - One non-admin fixture account (`fit-nonadmin`, role `user`) created through `POST .../auth/register` for `portal-shell-008` and `plugin-registry-009`; it requires `auth.register.enabled=true` or an equivalent account provisioned by the environment provider, and is deleted over the admin API in the cleanup step
 - Locale fixtures read from the portal source: `portal/src/i18n/base-en.json`, `base-zh.json` (compared against rendered `nav.settings` / `nav.subtitle`), `plugins/skill-center/src/locales/en.json` (`skills.title`); the sub-app locale fixtures are `registry-center/registry-center-web/src/locales/{en,zh}.json` (`registry.stats_total`) and `orchestration-center/workflow-designer/src/locales/{en,zh}.json` (`orchestration.build_workflow`), both registered into the host i18n instance by the sub-app entry points
 - Manifest fixtures read from the deployment: `portal/bundled-plugins.json`, `/plugins/<id>/plugin.manifest.json`, `plugins/plugin-overrides.json`
-- Observation runtime data: `portal/public/plugins/observation-center/mock-collab-tasks.json` (delivered with the release image only if supplied by the deployment) or the URL set through `window.__OPENAN_OBS_DATA_URL__`; `plugin-registry-014` runs with an explicit fixture in the full suite, and `subapp-mount-014` validates reported task results and replay coverage against execution-record detail
+- Observation runtime data: `portal/public/plugins/observation-center/mock-collab-tasks.json` (delivered with the release image only if supplied by the deployment) or the URL set through `window.__OPENAN_OBS_DATA_URL__`; `plugin-registry-014` runs with an explicit fixture in the full suite
 
 ### 6.4 Environment Variables
 
@@ -258,7 +258,7 @@ See `e2e/.env.template` at the repository root; the variables newly introduced b
 | Milestone | Target | Owner | Deliverable |
 |------|------|--------|--------|
 | Test plan + case table review | 2026-11-25 | Integration Testing WG | This plan + CSV merged into `docs/plans/26-winter/` |
-| Case table and plan refresh to `openan-portal@b30ab74905` | 2026-12-01 | Integration Testing WG | v0.3 plan + 38-case CSV (5 navigation cases rewritten, 10 cases added) |
+| Case table and plan refresh to `openan-portal@b30ab74905` | 2026-12-01 | Integration Testing WG | v0.3 plan + 37-case CSV (5 navigation cases rewritten, 9 cases added) |
 | Automation implemented | 2026-12-04 | Integration Testing WG | `e2e-frontend/openan-portal/` specs, `smoke` green |
 | TRR review | 2026-12-09 | Integration Testing WG | TRR conclusion (Test Checklist Chapter 1) |
 | FIT full run + self-test report | 2026-12-18 | Integration Testing WG | Report in `docs/reports/26-winter/` |
@@ -294,7 +294,7 @@ Dates are targets for the `26-winter` window and will be confirmed with the Inte
 | Deliverable | Archive Path |
 |--------|---------|
 | Test plan (this document) | `docs/plans/26-winter/openan-portal-test-plan.md` |
-| Case table CSV (38 cases) | `docs/plans/26-winter/testcases-openan-portal.csv` |
+| Case table CSV (37 cases) | `docs/plans/26-winter/testcases-openan-portal.csv` |
 | Test code (Playwright, `language_profile:js`) | `e2e-frontend/openan-portal/` |
 | Test report | `docs/reports/26-winter/` (template: [test-report-template.md](../../templates/test-report-template.md)) |
 
