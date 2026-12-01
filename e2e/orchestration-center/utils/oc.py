@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from urllib.parse import quote
 
 from utils.http import HttpResult, request
 
@@ -26,13 +27,14 @@ class OcClient:
 
     # ---- transport -------------------------------------------------------
 
-    def request(self, method: str, path: str, *, json_body=None, timeout: int = 60) -> HttpResult:
-        headers = []
+    def request(self, method: str, path: str, *, json_body=None, timeout: int = 60,
+                headers: list[str] | None = None) -> HttpResult:
+        all_headers = list(headers or [])
         if self.token:
-            headers.append(f"Authorization: Bearer {self.token}")
+            all_headers.append(f"Authorization: Bearer {self.token}")
         return request(
             method, self.base_url + path,
-            json_body=json_body, headers=headers, timeout=timeout,
+            json_body=json_body, headers=all_headers, timeout=timeout,
             verify_tls=self.verify_tls, ca_cert=self.ca_cert,
         )
 
@@ -91,6 +93,124 @@ class OcClient:
 
     def delete_workflow(self, workflow_id: str) -> HttpResult:
         return self.request("DELETE", f"{API}/workflows/{workflow_id}")
+
+    def list_workflows(self, *, limit: int | None = None, offset: int | None = None) -> HttpResult:
+        """Paged listing: pagination{offset, limit, has_more}, newest first."""
+        query = []
+        if limit is not None:
+            query.append(f"limit={limit}")
+        if offset is not None:
+            query.append(f"offset={offset}")
+        path = f"{API}/workflows" + ("?" + "&".join(query) if query else "")
+        return self.request("GET", path)
+
+    # ---- external API (account-token or static bearer) -------------------
+
+    def mint_external_token(self, username: str, password: str) -> HttpResult:
+        """POST /api/v1/auth/token -> {access_token, token_type, expires_in}.
+
+        Raw JSON (no envelope); the route is exempt from the session middleware.
+        """
+        return self.request("POST", "/api/v1/auth/token",
+                            json_body={"username": username, "password": password})
+
+    def external_get_psop(self, psop_id: str, *, revision: str | None = None,
+                          token: str | None = None) -> HttpResult:
+        """GET /api/v1/orchestrate/psop/{id}[?revision=] (frozen revisions)."""
+        path = f"/api/v1/orchestrate/psop/{psop_id}"
+        if revision is not None:
+            path += f"?revision={revision}"
+        return self._external_request("GET", path, token=token)
+
+    def external_get_psop_bpmn(self, psop_id: str, *, token: str | None = None) -> HttpResult:
+        return self._external_request("GET", f"/api/v1/orchestrate/psop/{psop_id}/bpmn", token=token)
+
+    def _external_request(self, method: str, path: str, *, token: str | None = None,
+                           json_body=None, timeout: int = 60) -> HttpResult:
+        headers = []
+        if token:
+            headers.append(f"Authorization: Bearer {token}")
+        return request(
+            method, self.base_url + path,
+            json_body=json_body, headers=headers, timeout=timeout,
+            verify_tls=self.verify_tls, ca_cert=self.ca_cert,
+        )
+    # ---- BPMN export (internal route) ------------------------------------
+
+    def get_workflow_bpmn(self, workflow_id: str) -> HttpResult:
+        return self.request("GET", f"{API}/workflows/{workflow_id}/bpmn")
+
+    # ---- solution packages ------------------------------------------------
+
+    def list_solution_packages(self) -> HttpResult:
+        return self.request("GET", f"{API}/solution-packages")
+
+    def get_solution_package(self, pdf_filename: str) -> HttpResult:
+        return self.request("GET", f"{API}/solution-packages/{pdf_filename}")
+
+    def delete_solution_package(self, pdf_filename: str) -> HttpResult:
+        return self.request("DELETE", f"{API}/solution-packages/{pdf_filename}")
+
+    # ---- role catalog ------------------------------------------------------
+
+    def get_role_catalog(self, *, catalog_version: str | None = None) -> HttpResult:
+        path = f"{API}/role-catalog"
+        if catalog_version is not None:
+            path += f"?catalog_version={catalog_version}"
+        return self.request("GET", path)
+
+    # ---- execution observation (read side) ----------------------------------
+
+    def list_execution_records(self) -> HttpResult:
+        return self.request("GET", f"{API}/execution-records")
+
+    def get_execution_record(self, execution_id: str) -> HttpResult:
+        return self.request("GET", f"{API}/execution-records/{execution_id}")
+
+    def delete_execution_record(self, execution_id: str) -> HttpResult:
+        return self.request("DELETE", f"{API}/execution-records/{execution_id}")
+
+    def get_execution_events(self, execution_id: str, *, after_cursor: int = 0,
+                             limit: int = 100, view: str = "raw",
+                             through_cursor: int | None = None,
+                             token: str | None = None) -> HttpResult:
+        """Paged events: {events: [{cursor, event}], next_cursor} (no envelope).
+
+        ``cursor`` is the run's insertion counter, not the event seq. The
+        internal route is used with the session token (the external route is
+        the same handler; internal is what the timeline UI consumes).
+        """
+        query = [f"after_cursor={after_cursor}", f"limit={limit}", f"view={view}"]
+        if through_cursor is not None:
+            query.append(f"through_cursor={through_cursor}")
+        path = f"{API}/executions/{execution_id}/events?" + "&".join(query)
+        if token is not None:
+            return self._external_request("GET", path, token=token)
+        return self.request("GET", path)
+
+    def get_execution_stream(self, execution_id: str, *, last_event_id: str | None = None,
+                             budget_seconds: int = 90) -> HttpResult:
+        """SSE replay: GET /rest/v1/orchestrate/executions/{id}/stream.
+
+        Reads with a bounded curl budget; a terminal execution closes the
+        stream after catch-up, and a fully caught-up re-open answers 204 with
+        X-Execution-Stream-State / X-Execution-Cursor headers.
+        """
+        headers = []
+        if last_event_id is not None:
+            headers.append(f"Last-Event-ID: {last_event_id}")
+        return self.request("GET", f"{API}/executions/{execution_id}/stream",
+                            headers=headers, timeout=budget_seconds)
+
+    # ---- execution dispatch (SSE) -------------------------------------------
+
+    def execute_workflow_sse(self, psop_id: str, *, user_intent: str = "",
+                             budget_seconds: int = 120) -> HttpResult:
+        """GET /rest/v1/orchestrate/execute?psop_id= (the signed dispatch path)."""
+        path = f"{API}/execute?psop_id={psop_id}"
+        if user_intent:
+            path += f"&user_intent={quote(user_intent)}"
+        return self.request("GET", path, timeout=budget_seconds)
 
     # ---- sandbox verification -------------------------------------------
 

@@ -9,12 +9,14 @@ class HttpError(RuntimeError):
 
 
 class HttpResult:
-    """One curl response: status, raw body, parsed JSON and Set-Cookie values."""
+    """One curl response: status, raw body, parsed JSON, headers and cookies."""
 
-    def __init__(self, status: int, body: str, set_cookies: list[str]):
+    def __init__(self, status: int, body: str, set_cookies: list[str],
+                 headers: dict[str, str] | None = None):
         self.status = status
         self.body = body
         self.set_cookies = set_cookies
+        self.headers = {name.lower(): value for name, value in (headers or {}).items()}
 
     @property
     def json(self):
@@ -30,6 +32,10 @@ class HttpResult:
         if not isinstance(payload, dict):
             raise AssertionError(f"expected a JSON object, got HTTP {self.status}: {self.body[:300]}")
         return payload
+
+    def header(self, name: str) -> str | None:
+        """One response header (case-insensitive), value stripped."""
+        return self.headers.get(name.lower())
 
     def cookie(self, name: str) -> str | None:
         for value in self.set_cookies:
@@ -96,9 +102,14 @@ def _parse_output(raw: str) -> HttpResult:
         # A server that answers with bare LF line endings (rare, but the
         # parse must not silently glue headers into the body).
         headers_blob, _, body = head.partition("\n\n")
-    set_cookies = [
-        line.split(":", 1)[1].strip()
-        for line in headers_blob.splitlines()
-        if line.lower().startswith("set-cookie:")
-    ]
-    return HttpResult(status, body.strip("\n"), set_cookies)
+    set_cookies = []
+    headers = {}
+    for line in headers_blob.splitlines():
+        if ":" not in line:
+            continue
+        name, _, value = line.partition(":")
+        name, value = name.strip(), value.strip()
+        headers.setdefault(name, value)
+        if name.lower() == "set-cookie":
+            set_cookies.append(value)
+    return HttpResult(status, body.strip("\n"), set_cookies, headers)
