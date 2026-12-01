@@ -54,6 +54,14 @@ class OcConfig:
     registry_token: str
     registry_verify_tls: bool
     registry_ca_cert: str
+    # ---- this round: execution observation, dispatch proof, drivers ----
+    execution_token: str
+    execution_source: str
+    psop_access_token: str
+    dispatch_key: str
+    driver_python: str
+    oc_repo_path: str
+    solution_packages_dir: str
 
 
 def oc_config() -> OcConfig:
@@ -74,4 +82,17 @@ def oc_config() -> OcConfig:
         registry_token=_setting("REGISTRY_ACCESS_TOKEN"),
         registry_verify_tls=_flag("REGISTRY_VERIFY_TLS", "false"),
         registry_ca_cert=_setting("REGISTRY_CA_CERT"),
+        # Host ingest credential (center runs OPENAN_EXECUTION_HOSTS); the
+        # account-token identity path is the fallback when unset.
+        execution_token=_setting("OPENAN_EXECUTION_TOKEN"),
+        execution_source=_setting("OPENAN_EXECUTION_SOURCE"),
+        # Static external token, only for centers running external.auth.mode=bearer.
+        psop_access_token=_setting("OPENAN_PSOP_ACCESS_TOKEN"),
+        # Shared HMAC key for the signed center dispatch (center AND host driver).
+        dispatch_key=_setting("OPENAN_CENTER_DISPATCH_KEY"),
+        # Driver subprocess runtime (interpreter + orchestration-center checkout).
+        driver_python=_setting("OC_DRIVER_PYTHON"),
+        oc_repo_path=_setting("OC_REPO_PATH"),
+        # The center's solution-packages store directory (file-mode deployments).
+        solution_packages_dir=_setting("OC_SOLUTION_PACKAGES_DIR"),
     )

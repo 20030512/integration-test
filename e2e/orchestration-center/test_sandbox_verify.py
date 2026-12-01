@@ -1,13 +1,15 @@
 """The 26-winter sandbox-verify FIT cases for orchestration-center.
 
 Every function maps to one reviewed case in
-docs/plans/26-winter/testcases-orchestration-center.csv (all 14 Automatable=Yes).
+docs/plans/26-winter/testcases-orchestration-center.csv (all 15 Automatable=Yes).
 The dry run under test is the stub-based sandbox verification against a real
 orchestration-center + registry-center deployment, with domain agent
 endpoints intentionally never started. Deterministic assertions only (status
 codes, envelope fields, report fields, event type sequences); LLM-generated
 text is never asserted and the final step of every case is cleanup.
 """
+
+import json
 
 import pytest
 
@@ -730,3 +732,75 @@ def test_sandbox_verify_014_most_specific_template_wins(oc_client, registry_clie
     _delete_verification(oc_client, verification_id)
     _delete_workflow_and_verify(oc_client, wf_id)
     _cleanup_cards(registry_client, card_a)
+
+
+@getattr(pytest.mark, "FIT-orchestration-center-sandbox-verify-015")
+@getattr(pytest.mark, "26-winter")
+@pytest.mark.P1
+@pytest.mark.full
+def test_sandbox_verify_015_role_bound_psop_rejected(oc_client, registry_client, cleanup):
+    """FIT-orchestration-center-sandbox-verify-015: Reject a role-bound PSOP in sandbox with 422
+
+    step_1 binds its subtask to a catalog role (binding=role) instead of an
+    agent instance: the dry run must be refused with 422
+    ROLE_SANDBOX_NOT_SUPPORTED before a session is queued, before any stub is
+    generated and before the registry is consulted.
+    """
+    from utils.psops import role_bound_psop
+
+    role_id, role_skill, role_version = _catalog_role_fixture(oc_client)
+    card_a = make_card("agent-a", "skill-a")
+    _register_cards(registry_client, cleanup, card_a)
+    baseline = _verification_baseline(oc_client)
+
+    psop = role_bound_psop(workflow_id("015"), role=role_id, role_skill=role_skill,
+                           role_version=role_version)
+    wf_id = _create_workflow(oc_client, cleanup, psop)
+
+    # Step 1: the run is refused deterministically before queueing.
+    res = oc_client.run_sandbox(wf_id, scenario="success", lang="en")
+    assert res.status == 422, f"role-bound dry-run: HTTP {res.status}: {res.body[:300]}"
+    body = _payload(res, "role-bound dry-run")
+    assert body.get("code") == 422 and body.get("status") == "error", \
+        f"not the error envelope: {res.body[:300]}"
+    assert body.get("data") is None, f"error envelope must carry data=null: {res.body[:300]}"
+    message = body.get("message")
+    assert isinstance(message, dict) and message.get("code") == "ROLE_SANDBOX_NOT_SUPPORTED", \
+        f"message.code is not ROLE_SANDBOX_NOT_SUPPORTED: {res.body[:300]}"
+    data = body.get("data")
+    assert data is None and "verification_id" not in json.dumps(body), \
+        f"the rejection must not carry a verification_id: {res.body[:300]}"
+
+    # Step 2: no verification or report was persisted for the rejected run.
+    after = _verification_baseline(oc_client)
+    assert after == baseline, \
+        "the verification list changed: the rejected attempt persisted a verification"
+    assert not [entry for entry in after if entry.get("workflow_id") == wf_id], \
+        "a report for the role-bound workflow was persisted"
+
+    # Step 3: cleanup — the workflow DELETE succeeds, nothing else was left.
+    _delete_workflow_and_verify(oc_client, wf_id)
+    _cleanup_cards(registry_client, card_a)
+    final = _verification_baseline(oc_client)
+    assert final == baseline, "the verification list changed during the case"
+
+
+def _catalog_role_fixture(oc_client):
+    """A real (role_id, skill_id, role_version) triple from the loaded catalog."""
+    res = oc_client.get_role_catalog()
+    if res.status == 200:
+        roles = ((res.json or {}).get("data") or {}).get("roles") or []
+        if roles:
+            role = roles[0]
+            skills = role.get("skills") or [{}]
+            return role.get("role_id", "ig1501-cross-domain-fault-management"), \
+                skills[0].get("skill_id", "e2e-fallback-skill"), \
+                role.get("role_version", "1.0.0")
+    return "ig1501-cross-domain-fault-management", "e2e-fallback-skill", "1.0.0"
+
+
+def _verification_baseline(oc_client):
+    body = _assert_success(oc_client.list_verifications(), "list verifications")
+    data = body["data"]
+    assert isinstance(data, list), f"verifications data is not a list: {data!r:.200}"
+    return data

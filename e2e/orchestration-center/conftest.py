@@ -45,6 +45,17 @@ CASE_IDS = (
     "FIT-orchestration-center-sandbox-verify-012",
     "FIT-orchestration-center-sandbox-verify-013",
     "FIT-orchestration-center-sandbox-verify-014",
+    "FIT-orchestration-center-sandbox-verify-015",
+    "FIT-orchestration-center-execution-observation-001",
+    "FIT-orchestration-center-execution-observation-002",
+    "FIT-orchestration-center-execution-observation-003",
+    "FIT-orchestration-center-psop-revision-001",
+    "FIT-orchestration-center-dispatch-proof-001",
+    "FIT-orchestration-center-dispatch-proof-002",
+    "FIT-orchestration-center-bpmn-export-001",
+    "FIT-orchestration-center-solution-package-001",
+    "FIT-orchestration-center-role-catalog-001",
+    "FIT-orchestration-center-workflow-query-001",
 )
 
 MARKER_NAMES = [
@@ -52,6 +63,7 @@ MARKER_NAMES = [
     "26-winter",
     "with-workload-cluster",
     "registry-center",
+    "host-agent",
     "P0",
     "P1",
     "P2",
@@ -133,6 +145,9 @@ def pytest_runtest_logreport(report):
     if report.when == "call":
         outcome = "passed" if report.passed else "failed" if report.failed else "skipped"
         log.info("%s %s (%.1fs)", outcome.upper(), report.nodeid, report.duration)
+        if report.skipped and hasattr(report, "longreprtext"):
+            reason = report.longreprtext.splitlines()[-1] if report.longreprtext else ""
+            log.info("        skip reason: %s", reason[:160])
     elif report.when == "setup" and report.skipped:
         outcome = "skipped"
         reason = report.longreprtext.splitlines()[-1] if hasattr(report, "longreprtext") else ""
@@ -200,6 +215,62 @@ def registry_client(oc_env):
     )
 
 
+@pytest.fixture(scope="session")
+def external_token(oc_client, oc_env):
+    """The external-API credential: static bearer token or a minted account token.
+
+    Read-only: minting one account token per session mirrors what a real
+    external caller holds. Cases that need it skip when unavailable.
+    """
+    from utils.observation import external_psop_token
+
+    try:
+        token = external_psop_token(oc_client, oc_env)
+    except RuntimeError as exc:
+        pytest.skip(f"external token unavailable: {exc}")
+    if not token:
+        pytest.skip("no external credential: OPENAN_PSOP_ACCESS_TOKEN is not set "
+                    "and ORCH_ACCESS_PASSWORD is needed to mint an account token")
+    log.info("external token ready (mode=%s)",
+             "static" if oc_env.psop_access_token else "account")
+    return token
+
+
+@pytest.fixture(scope="session")
+def driver_runtime(oc_env):
+    """The subprocess runtime contract for the host-side driver cases.
+
+    Driver cases need ``OC_DRIVER_PYTHON`` (an interpreter with the
+    orchestration-center dependency set and workflow_engine >= 0.1.2) and
+    ``OC_REPO_PATH`` (a checkout to import ``host_agent`` from). The
+    interpreter is probed once so a stale runtime skips with the exact
+    missing import instead of failing mid-case.
+    """
+    import subprocess as _subprocess
+
+    if not oc_env.driver_python or not oc_env.oc_repo_path:
+        pytest.skip(
+            "OC_DRIVER_PYTHON / OC_REPO_PATH are not set (a local "
+            "orchestration-center checkout and its interpreter are needed "
+            "to run the host driver subprocess)")
+    probe = _subprocess.run(
+        [oc_env.driver_python, "-c",
+         "import workflow_engine, a2a, fastapi, uvicorn, loguru; "
+         "from workflow_engine.observation import ExecutionReporter"],
+        capture_output=True, text=True, timeout=60,
+        creationflags=0x08000000 if sys.platform == "win32" else 0,
+    )
+    if probe.returncode != 0:
+        pytest.skip(
+            f"OC_DRIVER_PYTHON runtime lacks the driver dependencies "
+            f"(workflow_engine >= 0.1.2 with observation, a2a, fastapi, uvicorn): "
+            f"{(probe.stderr or probe.stdout or '').strip()[-300:]}")
+    repo = Path(oc_env.oc_repo_path)
+    if not (repo / "host_agent" / "runtime.py").is_file():
+        pytest.skip(f"OC_REPO_PATH does not point at an orchestration-center checkout: {repo}")
+    return oc_env
+
+
 @pytest.fixture
 def empty_registry(registry_client):
     """Establish the documented empty-agent-store precondition (009/010).
@@ -258,11 +329,16 @@ class CleanupPlan:
 
 @pytest.fixture
 def cleanup(request):
-    """Failure-path sweeper: a passing case has asserted its own cleanup step."""
+    """Failure-path sweeper: a passing case has asserted its own cleanup step.
+
+    A skipped case is swept too: a mid-case skip (e.g. an unavailable
+    credential) happens *after* fixtures were created, and those mutations
+    must not outlive the case just because the skip is not a failure.
+    """
     plan = CleanupPlan()
     yield plan
     failed = any(
-        report is not None and report.failed
+        report is not None and (report.failed or report.skipped)
         for report in (getattr(request.node, "rep_setup", None), getattr(request.node, "rep_call", None))
     )
     if not failed:
