@@ -615,7 +615,7 @@ Milestone,Case Name,Case ID,Module,Component Deps,Requirement Link,Case Type,Pri
 5. Each line and metric set equals its own baseline; both closure counts remain one; no late duplicate write-back, recovery notification, or closure occurs.",Yes,,OpenAN Component WGs,Integration Testing WG,status:draft;design_method:Scenario Method;language_profile:python;protocol_primitive:Task-T|Authorization-T|Notification-T;environment:online;execution_strategy:excluded until ready;blocked_by:spn-line-full-process#7 cross-city multi-vendor lab emulation + #1 authorization gate contract + #2 notification contracts + #3 performance verification contract;automation_mapping:e2e/system-integration/spn-line-full-process/test_spn_line_full_process.py::test_concurrent_tickets_isolate_and_deduplicate_closure
 26-winter,Report host-executed PSOP events and verify center replay and portal visibility,[SIT-execution-observation-001],system-integration,orchestration-center;registry-center;workflow-exec-engine;a2a-t-sdk;mockagent;openan-portal,https://github.com/project-openan/integration-test/issues/34,System Test,P0,"1. A published PSOP declares the registered host. It has a remote task with a fixed mockagent text result and a SelfLoop step
 2. The host loads the PSOP from the center with its existing center credential and binds CenterExecutionReporting to the returned source and revision
-3. The portal execution-center plugin is reachable through the center gateway (/api/orchestrate, authScope:host)
+3. A portal release with the replay adapter is deployed. Its execution-center plugin is reachable through the center gateway (/api/orchestrate, authScope:host)
 4. USE_MOCK_LLM=true; no test-owned execution exists","1. Invoke the published PSOP once at the host's A2A-T task endpoint. Record the execution_id returned by the host (see result 1)
 2. Let the reporter batch-post execution.started/step.*/task.*/execution.finished CloudEvents to /api/v1/execution-events (see result 2)
 3. Read the execution and its events through center REST pagination (see result 3)
@@ -624,7 +624,7 @@ Milestone,Case Name,Case ID,Module,Component Deps,Requirement Link,Case Type,Pri
 6. Open the portal execution center and the execution-record timeline for the same execution_id (see result 5)
 7. Cleanup: delete the test-owned execution and workflow and empty the host spool (see result 6)","1. The host returns one execution_id and the remote stub captures exactly one logical task execution.
 2. Ingest validates, deduplicates, and applies the sequence watermark, then converges to a single terminal state.
-3. REST pagination and SSE replay return the same event sequence with no duplicate and no missing event.
+3. REST pagination returns the full event sequence. SSE replay resumed from Last-Event-ID returns exactly the matching REST suffix.
 4. Host-reported events are equivalent to the center replay: same event types, order, task IDs, and terminal state.
 5. The portal shows the same execution_id, revision-backed steps, task results and timeline. The remote node shows the fixed stub reply and its successful terminal state.
 6. Deleted IDs return not found; the host spool and reporter queue are empty; no test-owned task remains.",Yes,,OpenAN Component WGs,Integration Testing WG,"status:draft;proposed_scenario:true;pending_wg_approval;design_method:Scenario Method;language_profile:python;protocol_primitive:Task-T|Notification-T;environment:online;execution_strategy:full;verification source: orchestration-center/orchestrate/server/execution_observation_api.py#L31,L289-L323 + orchestration-center/orchestrate/persistence/execution_observation.py#L21-L25,L179 + orchestration-center/orchestrate/server/external_api.py#L557,L580 + workflow-engine-sdk-python/workflow_engine/observation.py#L36,L276-L300 + openan-portal/plugins/execution-center/src/index.jsx#L454-L459,L1690;blocked_by:pending WG approval + new execution-reporting contract (ingest auth, sequence watermark, replay);automation_mapping:e2e/system-integration/execution-observation/test_execution_observation.py::test_host_reported_execution_visible_in_center_and_portal;requirement_gap:no standalone upstream requirement issue, tracked via integration-test#34 and the design documents cited in verification source"
@@ -684,9 +684,9 @@ Milestone,Case Name,Case ID,Module,Component Deps,Requirement Link,Case Type,Pri
 2. The registry heartbeat interval, failure threshold, grace window, and sweep window are known
 3. The hide.unhealthy.results behavior is known
 4. USE_MOCK_LLM=true","1. Let mockagent report heartbeats and record its registry health (see result 1)
-2. Stop heartbeats beyond the failure threshold and record the health transition (see result 2)
+2. Block only this card's heartbeat POSTs beyond the failure threshold while keeping its Task-T endpoint reachable and record the health transition (see result 2)
 3. Query discovery with hide.unhealthy.results enabled and disabled (see result 3)
-4. Attempt center dispatch to the unhealthy card (see result 4)
+4. Enable discovery filtering and attempt fresh center dispatch after verifying the offline card is excluded from registry results (see result 4)
 5. Run a completed S1 execution while the card is suspect and verify it is not misjudged (see result 5)
 6. Restore heartbeats and replay discovery and dispatch (see result 6)
 7. Cleanup: restore the heartbeat configuration and the registry baseline (see result 7)","1. The card becomes healthy and discoverable.
@@ -694,7 +694,7 @@ Milestone,Case Name,Case ID,Module,Component Deps,Requirement Link,Case Type,Pri
 3. Discovery hides the unhealthy card while hide.unhealthy.results is enabled and returns it when the option is disabled.
 4. Dispatch to the offline card fails deterministically and never reports a silent success.
 5. Heartbeat liveness affects freshness only: the already completed S1 execution keeps its terminal state and is not reclassified as failed.
-6. Heartbeats resume and the card becomes discoverable and dispatchable again within the sweep cycle.
+6. After the registry receives a fresh heartbeat the card is healthy again, and discovery and dispatch recover within the fixture deadline.
 7. The heartbeat configuration and the registry baseline are restored.",Yes,,OpenAN Component WGs,Integration Testing WG,"status:draft;proposed_scenario:true;pending_wg_approval;design_method:Error Guessing;language_profile:python;protocol_primitive:Task-T;environment:online;execution_strategy:slow;verification source: openan-demo/mockagent/mockagent_engine/heartbeat.py#L1-L19,L34 + openan-demo/mockagent/mockagent_engine/config.py#L23-L28,L48,L65-L68 + registry-center/agent_registry/health/__init__.py#L36-L42 + registry-center/agent_registry/health/sweeper.py#L10-L13,L47-L55 + registry-center/agent_registry/server.py#L1670-L1730;blocked_by:pending WG approval + heartbeat-to-health deployment defaults contract;automation_mapping:e2e/system-integration/agent-liveness-heartbeat/test_agent_liveness_heartbeat.py::test_stopped_heartbeat_degrades_and_recovers_discovery;requirement_gap:no standalone upstream requirement issue, tracked via integration-test#34 and the design documents cited in verification source"
 26-winter,Solution package or BPMN export to swimlane preview and execution graph equality,[SIT-workflow-authoring-roundtrip-007],system-integration,orchestration-center;registry-center;workflow-exec-engine;a2a-t-sdk;mockagent;openan-portal,https://github.com/project-openan/integration-test/issues/34,System Test,P2,"1. A solution package (PDF/TXT/MD) or an importable PSOP is available
 2. The BPMN export endpoint GET /api/v1/orchestrate/psop/{id}/bpmn is reachable

@@ -1,6 +1,6 @@
 # Registry Center Test Plan
 
-> Version: v0.3 | Date: 2026-12-01 | Author: Zhoujie628 | Review status: Pending review
+> Version: v0.3 | Date: 2026-12-01 | Author: Integration Testing WG | Review status: Pending review
 > Related feature proposal: [integration-test#3](https://github.com/project-openan/integration-test/issues/3) · [#5](https://github.com/project-openan/integration-test/issues/5) · [#6](https://github.com/project-openan/integration-test/issues/6) · [#7](https://github.com/project-openan/integration-test/issues/7) · [#8](https://github.com/project-openan/integration-test/issues/8) · [#9](https://github.com/project-openan/integration-test/issues/9) | Version milestone: `26-winter`
 > Archive path: `docs/plans/26-winter/`
 
@@ -249,10 +249,10 @@ This plan adds the following variables, which must be synchronized to `e2e/.env.
 | Milestone | Date | Owner | Deliverable |
 |------|------|--------|--------|
 | Test plan + case table review | 2026-11-25 | Integration Testing WG | This plan and [`testcases-registry-center.csv`](testcases-registry-center.csv) merged into `docs/plans/26-winter/` |
-| Case table refresh (26-winter) | 2026-12-01 | Zhoujie628 | This plan v0.3 and the 47-case table refreshed against `registry-center` `13c3e7eaf2`: stale expectations fixed, 7 cases added, 3 probes reclassified |
-| Case writing / automation completed | 2026-12-05 | Zhoujie628 | `e2e/registry-center/` + `e2e-frontend/` automation, `smoke` green |
+| Case table refresh (26-winter) | 2026-12-01 | Integration Testing WG | This plan v0.3 and the 47-case table refreshed against `registry-center` `13c3e7eaf2`: stale expectations fixed, 7 cases added, 3 probes reclassified |
+| Case writing / automation completed | 2026-12-05 | Integration Testing WG | `e2e/registry-center/` + `e2e-frontend/` automation, `smoke` green |
 | TRR review | 2026-12-12 | Integration Testing WG | TRR conclusion (Test Checklist Chapter 1) |
-| FIT execution + self-test report / report review | 2026-12-18 | Zhoujie628 | `docs/reports/26-winter/` report reviewed by the Integration Testing WG |
+| FIT execution + self-test report / report review | 2026-12-18 | Integration Testing WG | `docs/reports/26-winter/` report reviewed by the Integration Testing WG |
 
 ---
 
@@ -290,8 +290,8 @@ This plan adds the following variables, which must be synchronized to `e2e/.env.
 
 | Version | Date | Author | Changes |
 |------|------|------|------|
-| v0.2 | 2026-11-19 | Zhoujie628 | Previous baseline: this plan and the 40-case FIT table |
-| v0.3 | 2026-12-01 | Zhoujie628 | 26-winter refresh against `registry-center` `13c3e7eaf2`: rewrote `mgmt-frontend-003` for the revised heartbeat monitor (shared StatsBar, inline history, polling fallback), fixed the `mgmt-frontend-002` empty-remark expectation and the `heartbeat-003` HMAC formula, refreshed four stale line references, filled `Component Deps`/`Dev Owner`/`Test Owner`, added 7 cases (40→47), reclassified 3 probes as automatable missing-surface probes, and aligned Totals/priority/automation wording |
+| v0.2 | 2026-11-19 | Integration Testing WG | Previous baseline: this plan and the 40-case FIT table |
+| v0.3 | 2026-12-01 | Integration Testing WG | 26-winter refresh against `registry-center` `13c3e7eaf2`: rewrote `mgmt-frontend-003` for the revised heartbeat monitor (shared StatsBar, inline history, polling fallback), fixed the `mgmt-frontend-002` empty-remark expectation and the `heartbeat-003` HMAC formula, refreshed four stale line references, filled `Component Deps`/`Dev Owner`/`Test Owner`, added 7 cases (40→47), reclassified 3 probes as automatable missing-surface probes, and aligned Totals/priority/automation wording |
 
 ---
 

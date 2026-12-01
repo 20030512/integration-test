@@ -1,6 +1,6 @@
 # Workflow Engine SDK Test Plan (DAG Execution, Dispatch, State Sync, Result Callbacks)
 
-> Version: v0.4 | Date: 2026-12-01 | Author: Orchestration Center WG test owner (Zhoujie628) | Review status: Pending review (v0.4 refreshes the plan and tables to SDK 0.1.2 and delivers the DFX/DFC table)
+> Version: v0.4 | Date: 2026-12-01 | Author: Orchestration Center WG test owner | Review status: Pending review (v0.4 refreshes the plan and tables to SDK 0.1.2 and delivers the DFX/DFC table)
 > Related feature proposal: [orchestration-center#79](https://github.com/project-openan/orchestration-center/issues/79) (tracked in [integration-test#13](https://github.com/project-openan/integration-test/issues/13)) | Version milestone: `26-winter`
 > Archive path: `docs/plans/26-winter/` (merged via PR after review approval)
 
@@ -8,8 +8,8 @@
 
 | Version | Date | Author | Change |
 |---|---|---|---|
-| v0.3 | 2026-11-23 | Zhoujie628 | Eight review-requested cases added; 28 FIT rows. |
-| v0.4 | 2026-12-01 | Zhoujie628 | Refresh to `workflow-exec-engine` 0.1.2 (source revision `7bc677ce52`): stale items S1-S10 fixed, 7 new Python FIT rows (35 total), and the Java parity cases recorded in the DFX/DFC table `testcases-workflow-engine-sdk-dfx.csv` (3 rows). The automation statement now reads "designed, automation in progress". |
+| v0.3 | 2026-11-23 | Integration Testing WG | Eight review-requested cases added; 28 FIT rows. |
+| v0.4 | 2026-12-01 | Integration Testing WG | Refresh to `workflow-exec-engine` 0.1.2 (source revision `7bc677ce52`): stale items S1-S10 fixed, 7 new Python FIT rows (35 total), and the Java parity cases recorded in the DFX/DFC table `testcases-workflow-engine-sdk-dfx.csv` (3 rows). The automation statement now reads "designed, automation in progress". |
 
 ---
 
@@ -256,10 +256,10 @@ The suite reuses `e2e/.env.template` (`REGISTRY_CENTER_URL`, `REGISTRY_CA_CERT`,
 | Milestone | Date | Owner | Deliverable |
 |------|------|--------|--------|
 | Test plan review approved | 2026-11-25 | Integration Testing WG | This plan merged into `docs/plans/26-winter/` |
-| Case table and plan refresh to SDK 0.1.2 | 2026-12-01 | Zhoujie628 | This plan v0.4, `testcases-workflow-engine-sdk.csv` (35 rows) and `testcases-workflow-engine-sdk-dfx.csv` (3 DFX/DFC rows) |
-| Case writing and automation completed | 2026-12-05 | Zhoujie628 | `testcases-workflow-engine-sdk.csv` + automation in `e2e/workflow-engine-sdk/` (local draft 16/28 pre-refresh rows at refresh time) |
+| Case table and plan refresh to SDK 0.1.2 | 2026-12-01 | Integration Testing WG | This plan v0.4, `testcases-workflow-engine-sdk.csv` (35 rows) and `testcases-workflow-engine-sdk-dfx.csv` (3 DFX/DFC rows) |
+| Case writing and automation completed | 2026-12-05 | Integration Testing WG | `testcases-workflow-engine-sdk.csv` + automation in `e2e/workflow-engine-sdk/` (local draft 16/28 pre-refresh rows at refresh time) |
 | TRR review | 2026-12-12 | Integration Testing WG | TRR conclusion (Test Checklist Chapter 1) |
-| FIT completed / report review | 2026-12-18 | Zhoujie628 | Test report in `docs/reports/26-winter/` |
+| FIT completed / report review | 2026-12-18 | Integration Testing WG | Test report in `docs/reports/26-winter/` |
 
 ---
 
@@ -300,7 +300,7 @@ The Java gaps are delivered as a real table this cycle: [`testcases-workflow-eng
 | `DFX-workflow-engine-sdk-parity-002` | DFC | P1 | Java declared-host selection plus the center-driven demo: top-10 candidates, skipping another host's definition with `PSOP_SKIPPED`, `SpringSpnDemo` end to end | `Workflow.java#L100-L132`, `WorkbenchOrchestrator.java#L83,L485-L515`, `SpringSpnDemoE2ETest.java` |
 | `DFX-workflow-engine-sdk-parity-003` | DFC | P1 | Cross-language contract difference table: history key names, `task_response.success/status`, invalid-DAG wording, event vocabulary and the cancellation state | `WorkflowExecutor.java#L809-L928`, `TaskStatus.java#L28-L29`, Python `executor.py#L286-L309` |
 
-Every row pins the Java source revision `79be18b18f`, `Automatable=Yes`, `Dev Owner=FeiGuo` and `Test Owner=Zhoujie628`. All three rows carry `dfx_type:DFC`. Observability SDK integration belongs to a later milestone. `parity-003` owns the divergence evidence in §10 and Appendix B items 3-4, so that evidence now has an executable owner instead of a promise.
+Every row pins the Java source revision `79be18b18f`, `Automatable=Yes`, `Dev Owner=Workflow Engine WG` and `Test Owner=Integration Testing WG`. All three rows carry `dfx_type:DFC`. Observability SDK integration belongs to a later milestone. `parity-003` owns the divergence evidence in §10 and Appendix B items 3-4, so that evidence now has an executable owner instead of a promise.
 
 ---
 

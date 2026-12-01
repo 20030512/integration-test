@@ -1,6 +1,6 @@
 # Orchestration Center Test Plan (Sandbox Verification and Execution Observability)
 
-> Version: v0.4 | Date: 2026-12-01 | Author: Orchestration Center WG test owner (Zhoujie628) | Review status: Pending review
+> Version: v0.4 | Date: 2026-12-01 | Author: Orchestration Center WG test owner | Review status: Pending review
 > Related feature proposals: [integration-test#11](https://github.com/project-openan/integration-test/issues/11) (sandbox verification, upstream [orchestration-center#76](https://github.com/project-openan/orchestration-center/issues/76)); [orchestration-center#208](https://github.com/project-openan/orchestration-center/issues/208) (execution observation and center-to-host dispatch, design notes `docs/design/host-center-boundary.md`, `docs/design/execution-observation.md`) | Version milestone: `26-winter`
 > Archive path: `docs/plans/26-winter/`
 
@@ -8,8 +8,8 @@
 
 | Version | Date | Author | Change |
 |------|------|------|------|
-| v0.3 | 2026-11-19 | Zhoujie628 | Previous baseline: sandbox-verification scope, 14 `sandbox-verify` cases, sandbox report contract |
-| v0.4 | 2026-12-01 | Zhoujie628 | Refreshed against `orchestration-center` main `e8d1b6fcf6` (2026-11-30): new precondition-3 session-cookie wording; 14 -> 25 cases (+11: execution observation/replay, PSOP revision pinning, center-to-host dispatch proof, BPMN 2.0 export, solution packages, SPG role catalog, workflow pagination, role sandbox rejection); #74-closed correction; environment, fixtures, gates and risks refreshed |
+| v0.3 | 2026-11-19 | Integration Testing WG | Previous baseline: sandbox-verification scope, 14 `sandbox-verify` cases, sandbox report contract |
+| v0.4 | 2026-12-01 | Integration Testing WG | Refreshed against `orchestration-center` main `e8d1b6fcf6` (2026-11-30): new precondition-3 session-cookie wording; 14 -> 25 cases (+11: execution observation/replay, PSOP revision pinning, center-to-host dispatch proof, BPMN 2.0 export, solution packages, SPG role catalog, workflow pagination, role sandbox rejection); #74-closed correction; environment, fixtures, gates and risks refreshed |
 
 ---
 
@@ -259,10 +259,10 @@ Feature-specific exit condition: the three P0 cases (`sandbox-verify-001`, `sand
 | Milestone | Date | Owner | Deliverable |
 |------|------|--------|--------|
 | Test plan review approved | 2026-11-25 | Integration Testing WG | This plan merged into `docs/plans/26-winter/` |
-| Case table and plan refresh (v0.4) | 2026-12-01 | Zhoujie628 | 25-case table plus this plan refreshed against `orchestration-center` main `e8d1b6fcf6` |
-| Case writing completed | 2026-12-05 | Zhoujie628 | `testcases-orchestration-center.csv` (25 cases, all `Automatable=Yes`) and the pytest modules under `e2e/orchestration-center/` (cases designed, automation in flight) |
+| Case table and plan refresh (v0.4) | 2026-12-01 | Integration Testing WG | 25-case table plus this plan refreshed against `orchestration-center` main `e8d1b6fcf6` |
+| Case writing completed | 2026-12-05 | Integration Testing WG | `testcases-orchestration-center.csv` (25 cases, all `Automatable=Yes`) and the pytest modules under `e2e/orchestration-center/` (cases designed, automation in flight) |
 | TRR review | 2026-12-12 | Integration Testing WG | TRR conclusion (Test Checklist Chapter 1); gate set = the 17 P0/P1 cases listed in §7 |
-| FIT completed / report review | 2026-12-18 | Zhoujie628 | Test report under `docs/reports/26-winter/` |
+| FIT completed / report review | 2026-12-18 | Integration Testing WG | Test report under `docs/reports/26-winter/` |
 
 ---
 
