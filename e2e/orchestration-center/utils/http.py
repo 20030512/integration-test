@@ -78,6 +78,44 @@ def request(
         cmd += ["-H", "Content-Type: application/json", "--data-binary", "@-"]
         stdin = json.dumps(json_body, ensure_ascii=False)
     cmd.append(url)
+    return _run_curl(cmd, stdin, method, url, timeout)
+
+
+def request_multipart(
+    method: str,
+    url: str,
+    *,
+    fields: list[tuple[str, str]] | None = None,
+    files: list[tuple[str, str, str]] | None = None,
+    headers: list[str] | None = None,
+    timeout: int = 120,
+    verify_tls: bool = False,
+    ca_cert: str | None = None,
+) -> HttpResult:
+    """One ``multipart/form-data`` call: text fields plus file uploads.
+
+    ``files`` entries are ``(form name, filesystem path, content type)``;
+    curl streams the bytes itself, so binary PDFs never pass through the
+    test process. The response parsing is shared with ``request``.
+    """
+    cmd = ["curl", "-s", "-S", "-i", "-w", "\n%{http_code}",
+           "--max-time", str(timeout), "-X", method]
+    if not verify_tls:
+        cmd.append("-k")
+    elif ca_cert:
+        cmd += ["--cacert", ca_cert]
+    for header in headers or []:
+        cmd += ["-H", header]
+    for name, value in fields or []:
+        cmd += ["-F", f"{name}={value}"]
+    for name, path, content_type in files or []:
+        cmd += ["-F", f"{name}=@{path};type={content_type}"]
+    cmd.append(url)
+    return _run_curl(cmd, None, method, url, timeout)
+
+
+def _run_curl(cmd: list[str], stdin: str | None, method: str, url: str,
+              timeout: int) -> HttpResult:
     try:
         proc = subprocess.run(
             cmd, input=stdin, capture_output=True, text=True,

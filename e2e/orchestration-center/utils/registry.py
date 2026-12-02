@@ -1,10 +1,15 @@
 from __future__ import annotations
 
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from utils.http import HttpResult, request
 
 REGISTRY_API = "/rest/v1/registry-center"
+
+
+def _path_segment(value: str) -> str:
+    """Percent-encode one path segment (card names may contain spaces)."""
+    return quote(str(value), safe="")
 
 
 class RegistryError(RuntimeError):
@@ -50,10 +55,10 @@ class RegistryClient:
 
     def get_card(self, organization: str, name: str) -> HttpResult:
         """Detail route: answers 200 with an empty agentCards list for a missing card."""
-        return self.request("GET", f"{REGISTRY_API}/agent-cards/{organization}/{name}")
+        return self.request("GET", f"{REGISTRY_API}/agent-cards/{_path_segment(organization)}/{_path_segment(name)}")
 
     def delete_card(self, organization: str, name: str) -> HttpResult:
-        return self.request("DELETE", f"{REGISTRY_API}/agent-cards/{organization}/{name}")
+        return self.request("DELETE", f"{REGISTRY_API}/agent-cards/{_path_segment(organization)}/{_path_segment(name)}")
 
     # ---- helpers ----------------------------------------------------------
 

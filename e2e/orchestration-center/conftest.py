@@ -25,6 +25,7 @@ if Path(_utils_env.__file__).resolve().parent != HERE / "utils":
 from utils.env import OcConfigError, load_env, oc_config
 from utils.http import HttpError
 from utils.oc import OcClient, OcLoginError
+from utils.psops import unique_suffix
 from utils.registry import RegistryClient, RegistryError
 
 LOG_DIR = HERE.parent / "evidence" / "orchestration-center"
@@ -49,6 +50,7 @@ CASE_IDS = (
     "FIT-orchestration-center-execution-observation-001",
     "FIT-orchestration-center-execution-observation-002",
     "FIT-orchestration-center-execution-observation-003",
+    "FIT-orchestration-center-execution-observation-004",
     "FIT-orchestration-center-psop-revision-001",
     "FIT-orchestration-center-dispatch-proof-001",
     "FIT-orchestration-center-dispatch-proof-002",
@@ -56,6 +58,13 @@ CASE_IDS = (
     "FIT-orchestration-center-solution-package-001",
     "FIT-orchestration-center-role-catalog-001",
     "FIT-orchestration-center-workflow-query-001",
+    "FIT-orchestration-center-workflow-query-002",
+    "FIT-orchestration-center-workflow-generation-001",
+    "FIT-orchestration-center-workflow-generation-002",
+    "FIT-orchestration-center-workflow-template-001",
+    "FIT-orchestration-center-api-channel-001",
+    "FIT-orchestration-center-api-channel-002",
+    "FIT-orchestration-center-role-execution-001",
 )
 
 MARKER_NAMES = [
@@ -269,6 +278,109 @@ def driver_runtime(oc_env):
     if not (repo / "host_agent" / "runtime.py").is_file():
         pytest.skip(f"OC_REPO_PATH does not point at an orchestration-center checkout: {repo}")
     return oc_env
+
+
+@pytest.fixture(scope="session")
+def model_stub(oc_env):
+    """The deterministic chat model the generation/retrieval cases pin.
+
+    The center under test must run with ``LLM_CONFIG_FILE`` pointing at
+    ``fixtures/models-stub.yaml`` (which targets ``OC_MODEL_STUB_PORT``) and
+    the same ``LLM_CHAT_API_KEY`` value, so every center-side LLM call lands
+    on this stub with the Bearer credential the ``api_key_env`` contract
+    promises. The stub runs under the pytest interpreter (stdlib only).
+    """
+    from utils.drivers import ModelStubDriver
+
+    if not oc_env.llm_chat_api_key:
+        pytest.skip(
+            "LLM_CHAT_API_KEY is not set (the deterministic generation cases "
+            "need the center wired to the model stub through "
+            "fixtures/models-stub.yaml with the same key)")
+    evidence = LOG_DIR / f"model-stub-{unique_suffix()}"
+    stub = ModelStubDriver(
+        sys.executable,
+        port=oc_env.model_stub_port,
+        records_path=evidence / "records.json",
+        log_path=evidence / "stub.log",
+        api_key=oc_env.llm_chat_api_key,
+    )
+    try:
+        stub.wait_healthy()
+    except Exception as exc:  # noqa: BLE001 - a dead stub must fail the setup
+        stub.shutdown()
+        pytest.fail(f"model stub did not become healthy: {exc}")
+    log.info("model stub ready on port %d (key provenance: LLM_CHAT_API_KEY)",
+             oc_env.model_stub_port)
+    yield stub
+    problems = stub.shutdown()
+    if problems:
+        _dirty_cleanups.extend(f"model_stub: {item}" for item in problems)
+        log.error("model stub shutdown problems: %s", problems)
+
+
+@pytest.fixture(scope="session")
+def technical_pilot(driver_runtime, oc_env):
+    """The product's deterministic role-pilot instance pair (session-scoped).
+
+    ``python -m samples.role_pilot.technical_server`` serves the two A2A
+    workers the committed ``fixtures/role-registry-e2e.json`` names; the
+    center's ``role_registry_path`` must point at that fixture for resolution
+    to see them. Ports come from ``OC_TECHNICAL_PORT_A/B`` and must match the
+    registry fixture's endpoints (18991/18992 on the standard deployment).
+    """
+    from utils.drivers import TechnicalPilotDriver
+
+    evidence = LOG_DIR / f"technical-pilot-{unique_suffix()}"
+    pilot = TechnicalPilotDriver(
+        oc_env.driver_python,
+        repo_path=oc_env.oc_repo_path,
+        port_a=oc_env.technical_port_a,
+        port_b=oc_env.technical_port_b,
+        log_path=evidence / "pilot.log",
+    )
+    try:
+        pilot.wait_healthy()
+    except Exception as exc:  # noqa: BLE001 - dead instances fail the setup
+        pilot.shutdown()
+        pytest.fail(f"technical pilot did not become healthy: {exc}")
+    log.info("technical pilot ready on ports %d/%d",
+             oc_env.technical_port_a, oc_env.technical_port_b)
+    yield pilot
+    problems = pilot.shutdown()
+    if problems:
+        _dirty_cleanups.extend(f"technical_pilot: {item}" for item in problems)
+        log.error("technical pilot shutdown problems: %s", problems)
+
+
+@pytest.fixture(scope="session")
+def observation_dual_sources(oc_env):
+    """The A/B source credentials for the scoping observation case.
+
+    The center must run ``OPENAN_EXECUTION_HOSTS`` with one pinned entry per
+    source (token_env names ``OPENAN_EXECUTION_TOKEN_A``/``_B``); the source
+    URNs must match the entries the operator configured. Empty values skip
+    the case instead of failing an unprovisioned center.
+    """
+    missing = [name for name, value in (
+        ("OPENAN_EXECUTION_TOKEN_A", oc_env.execution_token_a),
+        ("OPENAN_EXECUTION_SOURCE_A", oc_env.execution_source_a),
+        ("OPENAN_EXECUTION_TOKEN_B", oc_env.execution_token_b),
+        ("OPENAN_EXECUTION_SOURCE_B", oc_env.execution_source_b),
+    ) if not value]
+    if missing:
+        pytest.skip(
+            f"the dual-source observation credential is incomplete ({', '.join(missing)}); "
+            "the center must run OPENAN_EXECUTION_HOSTS with one pinned entry per source")
+    for label, token in (("A", oc_env.execution_token_a), ("B", oc_env.execution_token_b)):
+        if len(token.encode()) < 32:
+            pytest.skip(f"OPENAN_EXECUTION_TOKEN_{label} must be at least 32 bytes")
+    from utils.observation import IngestCredential
+
+    return (
+        IngestCredential(oc_env.execution_token_a, oc_env.execution_source_a, "host-token-a"),
+        IngestCredential(oc_env.execution_token_b, oc_env.execution_source_b, "host-token-b"),
+    )
 
 
 @pytest.fixture

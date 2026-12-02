@@ -1,0 +1,45 @@
+{
+  "config_version": "e2e-role-registry-v1",
+  "instances": [
+    {
+      "instance_id": "technical-a",
+      "agent_name": "Technical RAN A",
+      "endpoint": "http://127.0.0.1:18991",
+      "enabled": true,
+      "technical_status": "passed",
+      "priority": 10,
+      "scopes": [
+        {"tenant": "technical-demo", "site": "city-a", "business_object": "ran-a"}
+      ],
+      "skills": [
+        {
+          "role_id": "ig1526a-ran-energy-optimization",
+          "role_version": "1.0.0",
+          "skill_id": "explore-energy-intent",
+          "instance_skill_id": "explore-a",
+          "execution_skill": "Explore A"
+        }
+      ]
+    },
+    {
+      "instance_id": "technical-b",
+      "agent_name": "Technical RAN B",
+      "endpoint": "http://127.0.0.1:18992",
+      "enabled": true,
+      "technical_status": "passed",
+      "priority": 10,
+      "scopes": [
+        {"tenant": "technical-demo", "site": "city-b", "business_object": "ran-b"}
+      ],
+      "skills": [
+        {
+          "role_id": "ig1526a-ran-energy-optimization",
+          "role_version": "1.0.0",
+          "skill_id": "explore-energy-intent",
+          "instance_skill_id": "explore-b",
+          "execution_skill": "Explore B"
+        }
+      ]
+    }
+  ]
+}

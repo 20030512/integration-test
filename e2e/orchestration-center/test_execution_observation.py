@@ -22,7 +22,7 @@ from utils.observation import (
     post_batch,
     resolve_ingest_credential,
 )
-from utils.psops import make_card, remote_selfloop_psop, unique_workflow_id
+from utils.psops import linear_psop, make_card, remote_selfloop_psop, unique_workflow_id
 
 pytestmark = [
     getattr(pytest.mark, "orchestration-center"),
@@ -377,6 +377,129 @@ def test_execution_observation_003_cursor_replay_and_completion(oc_client, oc_en
     res = oc_client.delete_workflow(psop_id)
     assert res.status == 200, f"delete workflow: HTTP {res.status}: {res.body[:300]}"
     assert oc_client.get_workflow(psop_id).status == 404, "workflow still queryable"
+
+
+# ---- case 004 (dual-source scoping) ---------------------------------------------
+
+# The fixed PSOP ids the center's OPENAN_EXECUTION_HOSTS pins for the two
+# sources (see e2e/.env.template): the test publishes exactly these ids so
+# the pinned authorization and the fixtures always agree.
+OBS004_PSOP_A = "e2e-obs004-a"
+OBS004_PSOP_B = "e2e-obs004-b"
+OBS004_REPLY_A = "e2e obs 004 source A result"
+OBS004_REPLY_B = "e2e obs 004 source B result"
+
+
+def _record_snapshot(oc_client, execution_id):
+    res = oc_client.get_execution_record(execution_id)
+    assert res.status == 200, f"record detail {execution_id}: HTTP {res.status}: {res.body[:300]}"
+    return res.json
+
+
+@getattr(pytest.mark, "FIT-orchestration-center-execution-observation-004")
+@getattr(pytest.mark, "26-winter")
+@pytest.mark.P1
+@pytest.mark.full
+def test_execution_observation_004_dual_source_scoping(
+        oc_client, oc_env, external_token, observation_dual_sources, cleanup):
+    """FIT-orchestration-center-execution-observation-004: one source one PSOP, cross-source refusal, idempotent replay."""
+    credential_a, credential_b = observation_dual_sources
+
+    # Precondition: publish the two fixed-id PSOPs (delete-then-create keeps
+    # re-runs of a crashed session safe) and pin their revisions.
+    for psop_id in (OBS004_PSOP_A, OBS004_PSOP_B):
+        gone = oc_client.delete_workflow(psop_id)
+        assert gone.status in (200, 404), \
+            f"stale workflow {psop_id}: HTTP {gone.status}: {gone.body[:200]}"
+    _create_workflow(oc_client, cleanup, linear_psop(OBS004_PSOP_A))
+    _create_workflow(oc_client, cleanup, linear_psop(OBS004_PSOP_B))
+    revision_a, _ = _published_revision(oc_client, external_token, OBS004_PSOP_A)
+    revision_b, _ = _published_revision(oc_client, external_token, OBS004_PSOP_B)
+    if not revision_a or not revision_b:
+        pytest.skip(
+            "the center publishes no PSOP revision (execution observation is "
+            "disabled); the dual-source contract needs the observation store")
+
+    # Step 1: each source posts its own batch and both runs become queryable
+    # with their own execution id and revision.
+    execution_a, execution_b = str(uuid4()), str(uuid4())
+    batch_a = complete_run_batch(execution_a, OBS004_PSOP_A, revision_a,
+                                 source=credential_a.source, reply_text=OBS004_REPLY_A)
+    batch_b = complete_run_batch(execution_b, OBS004_PSOP_B, revision_b,
+                                 source=credential_b.source, reply_text=OBS004_REPLY_B)
+    for label, token, batch in (("source A", credential_a.token, batch_a),
+                                ("source B", credential_b.token, batch_b)):
+        res = post_batch(oc_env.base_url, token, batch)
+        assert res.status == 200, f"ingest ({label}): HTTP {res.status}: {res.body[:300]}"
+        body = res.json or {}
+        assert body.get("accepted") == len(batch) and body.get("duplicates") == 0, \
+            f"the {label} batch was not fully accepted: {body}"
+    for execution_id in (execution_a, execution_b):
+        cleanup.add("delete execution record", _delete_record_best_effort, oc_client, execution_id)
+
+    detail_a = _record_snapshot(oc_client, execution_a)
+    detail_b = _record_snapshot(oc_client, execution_b)
+    assert (detail_a or {}).get("data", {}).get("psop_revision") == revision_a, detail_a
+    assert (detail_b or {}).get("data", {}).get("psop_revision") == revision_b, detail_b
+    timeline_a = _run_result_texts(oc_client, execution_a)
+    timeline_b = _run_result_texts(oc_client, execution_b)
+    assert OBS004_REPLY_A in timeline_a and OBS004_REPLY_B not in timeline_a, \
+        f"record A does not show only its fixture result: {timeline_a}"
+    assert OBS004_REPLY_B in timeline_b and OBS004_REPLY_A not in timeline_b, \
+        f"record B does not show only its fixture result: {timeline_b}"
+
+    # Step 2: source B's well-formed start for PSOP A under a fresh id is
+    # refused with 403 PSOP_FORBIDDEN and books nothing.
+    execution_c = str(uuid4())
+    cross_batch = [_start(execution_c, OBS004_PSOP_A, revision_a, credential_b.source)]
+    res = post_batch(oc_env.base_url, credential_b.token, cross_batch)
+    _assert_problem(res, 403, "PSOP_FORBIDDEN", "cross-source start")
+    assert oc_client.get_execution_record(execution_c).status == 404, \
+        f"the refused fresh execution must have no record: HTTP {oc_client.get_execution_record(execution_c).status}"
+    assert oc_client.get_execution_events(execution_c).status == 404, \
+        "the refused fresh execution must have no events"
+
+    # Step 3: replaying each owner's original batch reports only duplicates
+    # and leaves both records identical to their pre-replay values.
+    for label, token, batch in (("source A", credential_a.token, batch_a),
+                                ("source B", credential_b.token, batch_b)):
+        res = post_batch(oc_env.base_url, token, batch)
+        assert res.status == 200, f"replay ({label}): HTTP {res.status}: {res.body[:300]}"
+        body = res.json or {}
+        assert body.get("accepted") == 0 and body.get("duplicates") == len(batch), \
+            f"the {label} replay did not report only duplicates: {body}"
+    assert _record_snapshot(oc_client, execution_a) == detail_a, \
+        "the replay changed record A"
+    assert _record_snapshot(oc_client, execution_b) == detail_b, \
+        "the replay changed record B"
+
+    # Step 4: both records and both workflows are removed with the admin session.
+    for execution_id in (execution_a, execution_b):
+        res = oc_client.delete_execution_record(execution_id)
+        assert res.status == 200, \
+            f"delete record {execution_id}: HTTP {res.status}: {res.body[:300]}"
+        assert oc_client.get_execution_record(execution_id).status == 404, \
+            f"record {execution_id} still queryable"
+    for psop_id in (OBS004_PSOP_A, OBS004_PSOP_B):
+        res = oc_client.delete_workflow(psop_id)
+        assert res.status == 200, \
+            f"delete workflow {psop_id}: HTTP {res.status}: {res.body[:300]}"
+        assert oc_client.get_workflow(psop_id).status == 404, \
+            f"workflow {psop_id} still queryable"
+
+
+def _run_result_texts(oc_client, execution_id):
+    """Every result summary the run's timeline exposes."""
+    rows, _ = _read_all_events(oc_client, execution_id, view="timeline")
+    texts = []
+    for row in rows:
+        event = row.get("event") or {}
+        data = event.get("data") or {}
+        if isinstance(data.get("result"), dict):
+            texts.append(str(data["result"].get("summary") or ""))
+        elif isinstance(data.get("result"), str):
+            texts.append(data["result"])
+    return "\n".join(texts)
 
 
 def _parse_sse(body: str):

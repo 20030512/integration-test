@@ -252,6 +252,10 @@ def test_dispatch_proof_001_signed_dispatch_and_replay_rejected(
     _deregister_card_best_effort(registry_client, card)
     assert not [c for c in registry_client.cards() if c.get("name") == HOST_A], \
         "the host card is still registered"
+    # The driver is the case's own subprocess: a passing case stops it here
+    # (the failure sweeper's shutdown entry would otherwise never run).
+    problems = driver.shutdown()
+    assert not problems, f"host driver shutdown problems: {problems}"
 
 
 def _fresh_message_identity(body: dict) -> None:
@@ -351,3 +355,8 @@ def test_dispatch_proof_002_workflow_host_routing(
         _deregister_card_best_effort(registry_client, card)
     names = {c.get("name") for c in registry_client.cards()}
     assert not (names & {HOST_A, HOST_B}), "a host card is still registered"
+    # Both drivers are the case's own subprocesses: a passing case stops them
+    # here (the failure sweeper's shutdown entries would otherwise never run).
+    for host_driver in (driver_a, driver_b):
+        problems = host_driver.shutdown()
+        assert not problems, f"host driver shutdown problems: {problems}"

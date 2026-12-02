@@ -15,7 +15,7 @@ the case is cleanup.
 
 import pytest
 
-from utils.psops import pagination_psops
+from utils.psops import one_step_psop, pagination_psops, unique_suffix
 
 pytestmark = [
     getattr(pytest.mark, "orchestration-center"),
@@ -141,3 +141,73 @@ def test_workflow_query_001_stable_pagination_with_has_more(oc_client, cleanup):
         remaining_ids = [entry.get("workflow_id") for entry in remaining]
         assert set(pre_existing_ids) <= set(remaining_ids), \
             "a foreign workflow disappeared during the case"
+
+
+@getattr(pytest.mark, "FIT-orchestration-center-workflow-query-002")
+@getattr(pytest.mark, "26-winter")
+@pytest.mark.P1
+@pytest.mark.full
+def test_workflow_query_002_external_search_rank_and_detail(
+        oc_client, model_stub, external_token, cleanup):
+    """FIT-orchestration-center-workflow-query-002: ranked external search, detail read, empty no-match."""
+    # Precondition: two published PSOPs whose unique names the deterministic
+    # ranking fixture (drivers/model_stub.py) orders by their first occurrence
+    # in the matching intent, and an unmatched intent that selects none.
+    suffix = unique_suffix()
+    fixtures = [
+        one_step_psop(f"e2e-wq2-{suffix}-a", agent=f"e2e-wq2-agent-a-{suffix}",
+                      skill="e2e-wq2-skill-a") | {"name": f"e2e rank primary {suffix}"},
+        one_step_psop(f"e2e-wq2-{suffix}-b", agent=f"e2e-wq2-agent-b-{suffix}",
+                      skill="e2e-wq2-skill-b") | {"name": f"e2e rank secondary {suffix}"},
+    ]
+    fixture_ids = []
+    for psop in fixtures:
+        res = oc_client.create_workflow(psop)
+        assert res.status == 201, f"create {psop['id']}: HTTP {res.status}: {res.body[:300]}"
+        fixture_ids.append(psop["id"])
+        cleanup.add("delete workflow", _delete_workflow_best_effort, oc_client, psop["id"])
+
+    primary_name, secondary_name = fixtures[0]["name"], fixtures[1]["name"]
+    matching_intent = (f"e2e 26-winter query run: run {secondary_name} first for context, "
+                       f"then {primary_name} for the primary diagnosis.")
+
+    # Step 1: the public search returns the two fixture ids in rank order
+    # (the stub ranks by first occurrence in the intent: secondary, primary).
+    res = oc_client.external_search(matching_intent, top_n=2, token=external_token)
+    assert res.status == 200, f"external search: HTTP {res.status}: {res.body[:300]}"
+    entries = (res.json or {}).get("data") or []
+    assert [entry.get("workflow_id") for entry in entries] == [fixture_ids[1], fixture_ids[0]], \
+        (f"the ranked ids are not the expected two in order: "
+         f"{[entry.get('workflow_id') for entry in entries]} vs "
+         f"{[fixture_ids[1], fixture_ids[0]]}: {res.body[:300]}")
+    assert [entry.get("name") for entry in entries] == [secondary_name, primary_name], \
+        f"the summaries carry wrong names: {[entry.get('name') for entry in entries]}"
+
+    # Step 2: the first matched id's detail matches the search result and
+    # exposes the full graph.
+    first_id = entries[0]["workflow_id"]
+    detail_res = oc_client.external_get_psop(first_id, token=external_token)
+    assert detail_res.status == 200, \
+        f"external PSOP read: HTTP {detail_res.status}: {detail_res.body[:300]}"
+    detail = (detail_res.json or {}).get("data") or {}
+    assert detail.get("id") == first_id, f"the detail id mismatches: {detail.get('id')!r}"
+    assert detail.get("name") == entries[0]["name"], \
+        f"the detail name {detail.get('name')!r} does not match the search summary"
+    steps = detail.get("steps") or []
+    assert steps and steps[0].get("subtasks"), \
+        f"the detail carries no full graph: {str(detail)[:300]}"
+    assert steps[0]["subtasks"][0].get("agent") == fixtures[1]["steps"][0]["subtasks"][0]["agent"], \
+        "the detail graph does not match the fixture definition"
+
+    # Step 3: the unmatched intent answers a successful empty list; the
+    # fixtures are then removed.
+    unmatched_intent = f"e2e unmatched query {suffix}: nothing matches this text"
+    res = oc_client.external_search(unmatched_intent, top_n=2, token=external_token)
+    assert res.status == 200, f"unmatched search: HTTP {res.status}: {res.body[:300]}"
+    assert (res.json or {}).get("data") == [], \
+        f"the unmatched intent must return an empty list: {res.body[:300]}"
+
+    _delete_all(oc_client, fixture_ids)
+    for workflow_id in fixture_ids:
+        assert oc_client.get_workflow(workflow_id).status == 404, \
+            f"deleted fixture {workflow_id} is still readable"

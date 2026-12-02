@@ -33,8 +33,11 @@ def unique_workflow_id(prefix: str) -> str:
 def make_card(name: str, skill: str, description: str | None = None) -> dict:
     """A domain AgentCard declaring Task-T and exactly the given skill.
 
-    The A2A endpoint is intentionally absent: the dry run must prove it never
-    contacts a real agent (stub transport only).
+    The A2A binding points at a deliberately dead endpoint: a dry run must
+    prove it never contacts a real agent (the stub transport answers), and a
+    real dispatch attempt would fail loudly. The interfaces entry itself is
+    required citizenship: every host transport loads all registered cards and
+    rejects the whole batch when one card declares no interfaces.
     """
     return {
         "name": name,
@@ -50,6 +53,10 @@ def make_card(name: str, skill: str, description: str | None = None) -> dict:
         "defaultOutputModes": ["text"],
         "skills": [
             {"id": skill, "name": skill, "description": f"{skill} capability", "tags": ["e2e"]},
+        ],
+        "supportedInterfaces": [
+            {"protocolBinding": "JSONRPC", "protocolVersion": "1.0",
+             "url": "http://127.0.0.1:1/a2a"},
         ],
     }
 
@@ -212,6 +219,54 @@ def host_owned_selfloop_psop(psop_id: str, *, host: str) -> dict:
          "subtasks": [_task(host, "e2e-dispatch", "host-owned self step")],
          "next": [_jump("endNode")]},
     ]) | {"workflow_host": host}
+
+
+# ---- role-bound fixtures (batch A: generation / role execution) -----------
+
+# The catalog the product ships (etc/config/role_catalog/spg-v1.json): the
+# role and skill the committed fixtures/role-registry-e2e.json serves. The
+# deterministic model stub plans exactly these capabilities for intents that
+# name them through the ``capability:`` marker.
+ROLE_ID = "ig1526a-ran-energy-optimization"
+ROLE_VERSION = "1.0.0"
+ROLE_SKILL_ID = "explore-energy-intent"
+ROLE_SKILL_NAME = "节能意图探索"
+ROLE_SCOPE = "technical-demo/city-a/ran-a"
+ROLE_CATALOG_VERSION = "spg-v1"
+TECHNICAL_INSTANCE_A = "technical-a"
+TECHNICAL_AGENT_A = "Technical RAN A"
+
+
+def role_task(description: str, *, agent: str = ROLE_ID, skill: str = ROLE_SKILL_ID,
+              role_version: str = ROLE_VERSION, binding_group: str | None = None) -> dict:
+    """One role-bound task; the (role, version, skill) triple must exist in
+    the approved catalog and the instance registry for resolution to succeed."""
+    task = {
+        "description": description,
+        "agent": agent,
+        "skill": skill,
+        "binding": "role",
+        "role_version": role_version,
+    }
+    if binding_group is not None:
+        task["binding_group"] = binding_group
+    return task
+
+
+def role_psop(psop_id: str, name: str, *, description: str = "e2e role pilot step") -> dict:
+    """A single role-bound step (role-execution-001).
+
+    One role task resolves to exactly one registry instance inside
+    ``ROLE_SCOPE``, so preview/execute selection is deterministic while the
+    controlled description edit still changes the resolution fingerprint.
+    ``catalog_version`` names the bundled catalog (spg-v1) — PSOP validation
+    requires it for role-bound workflows.
+    """
+    return _psop(psop_id, name, [
+        {"name": "role_step", "type": "AllSuccess",
+         "subtasks": [role_task(description)],
+         "next": [_jump("endNode")]},
+    ]) | {"catalog_version": ROLE_CATALOG_VERSION}
 
 
 def pagination_psops(prefix: str, count: int = 5) -> list[dict]:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from urllib.parse import quote
 
-from utils.http import HttpResult, request
+from utils.http import HttpResult, request, request_multipart
 
 API = "/rest/v1/orchestrate"
 # Server-side defaults (sandbox_api.py); the poll budget is 3x the run timeout
@@ -205,11 +205,27 @@ class OcClient:
     # ---- execution dispatch (SSE) -------------------------------------------
 
     def execute_workflow_sse(self, psop_id: str, *, user_intent: str = "",
-                             budget_seconds: int = 120) -> HttpResult:
-        """GET /rest/v1/orchestrate/execute?psop_id= (the signed dispatch path)."""
+                              target_agent: str | None = None,
+                              scope: str | None = None,
+                              authorized_instances: list[str] | None = None,
+                              tie_break: str | None = None,
+                              budget_seconds: int = 120) -> HttpResult:
+        """GET /rest/v1/orchestrate/execute?psop_id= (the signed dispatch path).
+
+        The optional parameters feed dispatch-time role resolution for
+        role-bound workflows; ordinary workflows ignore them.
+        """
         path = f"{API}/execute?psop_id={psop_id}"
         if user_intent:
             path += f"&user_intent={quote(user_intent)}"
+        if target_agent:
+            path += f"&target_agent={quote(target_agent)}"
+        if scope:
+            path += f"&scope={quote(scope)}"
+        if authorized_instances:
+            path += "&authorized_instances=" + quote(",".join(authorized_instances), safe=",")
+        if tie_break:
+            path += f"&tie_break={quote(tie_break)}"
         return self.request("GET", path, timeout=budget_seconds)
 
     # ---- sandbox verification -------------------------------------------
@@ -277,3 +293,210 @@ class OcClient:
 
     def get_templates(self, workflow_id: str) -> HttpResult:
         return self.request("GET", f"{API}/sandbox/templates/{workflow_id}")
+
+    # ---- unified generation (batch A) ------------------------------------
+
+    def generate_psop_json(self, *, source: str, input_data, name: str | None = None,
+                           binding: str | None = None, catalog_version: str | None = None,
+                           timeout: int = 120) -> HttpResult:
+        """POST /rest/v1/orchestrate/generate-psop (JSON body).
+
+        ``source`` is ``intent`` (``input`` = intent text) or ``preflow``
+        (``input`` = a PreFlow object with ``steps_md``). ``binding`` selects
+        the role path; ``catalog_version`` requires ``binding=role``.
+        """
+        body = {"source": source, "input": input_data}
+        if name is not None:
+            body["name"] = name
+        if binding is not None:
+            body["binding"] = binding
+        if catalog_version is not None:
+            body["catalog_version"] = catalog_version
+        return self.request("POST", f"{API}/generate-psop", json_body=body,
+                            timeout=timeout)
+
+    def generate_psop_pdf(self, pdf_path: str, *, name: str | None = None,
+                          binding: str | None = None,
+                          catalog_version: str | None = None,
+                          timeout: int = 240) -> HttpResult:
+        """POST /rest/v1/orchestrate/generate-psop (multipart source=spg_pdf).
+
+        The upload is also imported as a solution package (the response links
+        the generated workflow to it).
+        """
+        fields = [("source", "spg_pdf")]
+        if name is not None:
+            fields.append(("name", name))
+        if binding is not None:
+            fields.append(("binding", binding))
+        if catalog_version is not None:
+            fields.append(("catalog_version", catalog_version))
+        return self._multipart(f"{API}/generate-psop", fields=fields,
+                               files=[("file", pdf_path, "application/pdf")],
+                               timeout=timeout)
+
+    def parse_pdf(self, pdf_path: str, *, timeout: int = 240) -> HttpResult:
+        """POST /rest/v1/orchestrate/parse-pdf (internal PDF import).
+
+        Stores the solution package and returns the extracted PreFlow.
+        """
+        return self._multipart(f"{API}/parse-pdf",
+                               files=[("file", pdf_path, "application/pdf")],
+                               timeout=timeout)
+
+    def _multipart(self, path: str, *, fields=None, files=None, timeout: int = 120,
+                   headers: list[str] | None = None) -> HttpResult:
+        all_headers = list(headers or [])
+        if self.token:
+            all_headers.append(f"Authorization: Bearer {self.token}")
+        return request_multipart(
+            "POST", self.base_url + path,
+            fields=fields, files=files, headers=all_headers, timeout=timeout,
+            verify_tls=self.verify_tls, ca_cert=self.ca_cert,
+        )
+
+    # ---- retrieval + external search (batch A) ---------------------------
+
+    def retrieve_by_intent(self, user_intent: str) -> HttpResult:
+        """POST /rest/v1/orchestrate/retrieve-by-intent (single best match)."""
+        return self.request("POST", f"{API}/retrieve-by-intent",
+                            json_body={"user_intent": user_intent})
+
+    def retrieve_topn_by_intent(self, user_intent: str, *, top_n: int = 3) -> HttpResult:
+        """POST /rest/v1/orchestrate/retrieve-topn-by-intent (ranked ids)."""
+        return self.request("POST", f"{API}/retrieve-topn-by-intent",
+                            json_body={"user_intent": user_intent, "top_n": top_n})
+
+    def external_search(self, intent: str, *, top_n: int = 5,
+                        token: str | None = None) -> HttpResult:
+        """POST /api/v1/orchestrate/search (ranked public summaries)."""
+        return self._external_request("POST", "/api/v1/orchestrate/search",
+                                      token=token, json_body={"intent": intent,
+                                                              "top_n": top_n})
+
+    def external_execute(self, task: str, *, token: str | None = None,
+                         timeout: int = 120) -> HttpResult:
+        """POST /api/v1/orchestrate/execute (SSE; select-and-execute by task)."""
+        return self._external_request("POST", "/api/v1/orchestrate/execute",
+                                      token=token, json_body={"task": task},
+                                      timeout=timeout)
+
+    def external_sop_json(self, sop_content: str, *, name: str | None = None,
+                          binding: str | None = None,
+                          catalog_version: str | None = None,
+                          token: str | None = None,
+                          timeout: int = 120) -> HttpResult:
+        """POST /api/v1/orchestrate/sop (JSON sop_content authoring)."""
+        body = {"sop_content": sop_content}
+        if name is not None:
+            body["name"] = name
+        if binding is not None:
+            body["binding"] = binding
+        if catalog_version is not None:
+            body["catalog_version"] = catalog_version
+        return self._external_request("POST", "/api/v1/orchestrate/sop",
+                                      token=token, json_body=body, timeout=timeout)
+
+    def external_sop_file(self, file_path: str, *, name: str | None = None,
+                          binding: str | None = None,
+                          catalog_version: str | None = None,
+                          token: str | None = None,
+                          timeout: int = 180) -> HttpResult:
+        """POST /api/v1/orchestrate/sop (multipart txt/md SOP upload)."""
+        headers = []
+        if token:
+            headers.append(f"Authorization: Bearer {token}")
+        fields = []
+        if name is not None:
+            fields.append(("name", name))
+        if binding is not None:
+            fields.append(("binding", binding))
+        if catalog_version is not None:
+            fields.append(("catalog_version", catalog_version))
+        content_type = "text/plain" if str(file_path).lower().endswith(".txt") else "text/markdown"
+        return request_multipart(
+            "POST", self.base_url + "/api/v1/orchestrate/sop",
+            fields=fields or None, files=[("file", file_path, content_type)],
+            headers=headers, timeout=timeout,
+            verify_tls=self.verify_tls, ca_cert=self.ca_cert,
+        )
+
+    def external_intent(self, intent: str, *, name: str | None = None,
+                        binding: str | None = None,
+                        catalog_version: str | None = None,
+                        token: str | None = None,
+                        timeout: int = 120) -> HttpResult:
+        """POST /api/v1/orchestrate/intent (intent authoring)."""
+        body = {"intent": intent}
+        if name is not None:
+            body["name"] = name
+        if binding is not None:
+            body["binding"] = binding
+        if catalog_version is not None:
+            body["catalog_version"] = catalog_version
+        return self._external_request("POST", "/api/v1/orchestrate/intent",
+                                      token=token, json_body=body, timeout=timeout)
+
+    def dispatch_intent(self, intent: str, agent_name: str, *, lang: str | None = None,
+                        budget_seconds: int = 120) -> HttpResult:
+        """GET /rest/v1/orchestrate/dispatch (intent-only host dispatch, SSE)."""
+        path = f"{API}/dispatch?intent={quote(intent)}&agent_name={quote(agent_name)}"
+        if lang:
+            path += f"&lang={lang}"
+        return self.request("GET", path, timeout=budget_seconds)
+
+    # ---- workflow templates (batch A) -------------------------------------
+
+    def list_workflow_templates(self) -> HttpResult:
+        """GET /rest/v1/orchestrate/templates (built-in template summaries)."""
+        return self.request("GET", f"{API}/templates")
+
+    def import_workflow_template(self, template_id: str) -> HttpResult:
+        """POST /rest/v1/orchestrate/templates/{id}/import (fresh draft copy)."""
+        return self.request("POST", f"{API}/templates/{template_id}/import")
+
+    # ---- role execution (batch A) ------------------------------------------
+
+    def role_execution_preview(self, psop_id: str, *, scope: str | None = None,
+                               authorized_instance_ids: list | None = None,
+                               task_overrides: dict | None = None,
+                               group_overrides: dict | None = None,
+                               tie_break: str | None = None) -> HttpResult:
+        """POST /rest/v1/orchestrate/role-execution/preview (read-only plan)."""
+        body = {"psop_id": psop_id}
+        if scope is not None:
+            body["scope"] = scope
+        if authorized_instance_ids is not None:
+            body["authorized_instance_ids"] = authorized_instance_ids
+        if task_overrides is not None:
+            body["task_overrides"] = task_overrides
+        if group_overrides is not None:
+            body["group_overrides"] = group_overrides
+        if tie_break is not None:
+            body["tie_break"] = tie_break
+        return self.request("POST", f"{API}/role-execution/preview", json_body=body)
+
+    def role_execution_execute(self, psop_id: str, confirm_fingerprint: str, *,
+                               scope: str | None = None,
+                               user_intent: str | None = None,
+                               target_agent: str | None = None,
+                               task_overrides: dict | None = None,
+                               group_overrides: dict | None = None,
+                               tie_break: str | None = None,
+                               budget_seconds: int = 120) -> HttpResult:
+        """POST /rest/v1/orchestrate/role-execution/execute (confirmed SSE run)."""
+        body = {"psop_id": psop_id, "confirm_fingerprint": confirm_fingerprint}
+        if scope is not None:
+            body["scope"] = scope
+        if user_intent is not None:
+            body["user_intent"] = user_intent
+        if target_agent is not None:
+            body["target_agent"] = target_agent
+        if task_overrides is not None:
+            body["task_overrides"] = task_overrides
+        if group_overrides is not None:
+            body["group_overrides"] = group_overrides
+        if tie_break is not None:
+            body["tie_break"] = tie_break
+        return self.request("POST", f"{API}/role-execution/execute", json_body=body,
+                            timeout=budget_seconds)
