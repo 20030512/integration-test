@@ -23,7 +23,7 @@ Run the lifecycle as a smoke test. Check process readiness using the status endp
 
 ## 4. Test Scenarios and Case Table
 
-[testcases-openan-demo.csv](testcases-openan-demo.csv) contains one P0 scenario-lifecycle case. The `Automated Test` field is filled when the integration test lands. Scenario endpoints and response fields are defined in `mockagent/mockagent_engine/routers/scenarios_router.py`.
+[testcases-openan-demo.csv](testcases-openan-demo.csv) contains the live Task-T scenario case and an exception case for unknown scenario IDs. Both map to `e2e/openan-demo/`. Scenario endpoints and response fields are defined in `mockagent/mockagent_engine/routers/scenarios_router.py`.
 
 ## 5. Entry, Exit and Evidence
 

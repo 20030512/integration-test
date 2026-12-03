@@ -44,7 +44,7 @@ Verify that the Registry Center (`registry-center`) delivers the six 26-winter c
 | Knowledge graph API contract | `registry-center/knowledge-graph-openapi.yaml` |
 | Transport/runtime policies | `registry-center/docs/transport-runtime.md`, `registry-center/etc/conf/server.conf.example`, `registry-center/etc/conf/server.properties` |
 | Management frontend | `registry-center/registry-center-web/README.md`, `registry-center/registry-center-web/plugin.manifest.js` |
-| Case table | [`testcases-registry-center.csv`](testcases-registry-center.csv) (55 cases) |
+| Case table | [`testcases-registry-center.csv`](testcases-registry-center.csv) (56 cases) |
 | Deployment contract | `openan-installation` online Helm / offline compose lines |
 
 ---
@@ -99,7 +99,7 @@ Aligned with Framework §10; applicable to this feature:
 
 ### 3.4 Automation Strategy
 
-- The **55 cases are designed; automation is in flight** with a target date of 2026-12-05 (`e2e/registry-center/` and `e2e-frontend/`). No case is reported as automated today, so the CSV `Automated Test` column is intentionally empty — and no case-count or percentage automation claim holds against the repository. The three missing-surface probes (`third-party-db-005`, `knowledge-graph-007`, `mgmt-frontend-007`) are marked `Automatable=Yes` with `probe_type:missing_surface` in their `Notes` (see §10 R-2, R-3, R-5).
+- The CSV maps all 56 cases to tests in `e2e/registry-center/`, including tag management on the local admin listener. The three missing-surface probes (`third-party-db-005`, `knowledge-graph-007`, `mgmt-frontend-007`) are marked `Automatable=Yes` with `probe_type:missing_surface` in their `Notes` (see §10 R-2, R-3, R-5).
 - `execution` label layering: `smoke` (14 cases — deployment readiness and core paths, PR gate) / `full` (41 cases, Daily). No `slow` cases in this table.
 - Backend automation lives in `e2e/registry-center/` (`test_db_adaptation.py`, `test_third_party_db.py`, `test_heartbeat.py`, `test_knowledge_graph.py`, `test_semantic_search.py`); UI automation lives in `e2e-frontend/` as Playwright specs (`test-registry-center-mgmt.spec.ts`).
 - Failed cases preserve the scene: service logs (`log/`), DB row dumps, webhook receiver captures, Playwright trace/screenshots.
@@ -155,20 +155,21 @@ Every case carries in code: `feature` (`registry-center`), `environment` (`with-
 
 ### 5.4 Case Table
 
-Cases are carried in the 16-column CSV archived in the same directory as this plan: [`testcases-registry-center.csv`](testcases-registry-center.csv) — **55 cases**. Automation is not merged yet (target 2026-12-05), so no case is reported as automated and the CSV `Automated Test` column is intentionally empty.
+The [case table](testcases-registry-center.csv) maps all 56 cases to pytest functions in `e2e/registry-center/`.
 
 | Topic | Issue | Cases | P0 | P1 | P2 | Automated today | Runtime (`environment`) | Automation |
 |---|---|---:|---:|---:|---:|---:|---|---|
-| `db-adaptation` | #3 | 9 | 2 | 6 | 1 | 0 | with-workload-cluster (5), docker-compose (4) | `e2e/registry-center/test_db_adaptation.py` |
-| `third-party-db` | #5 | 6 | 2 | 2 | 2 | 0 | with-workload-cluster (3), docker-compose (3) | `e2e/registry-center/test_third_party_db.py` |
-| `heartbeat` | #6 | 10 | 3 | 3 | 4 | 0 | with-workload-cluster (7), docker-compose (3) | `e2e/registry-center/test_heartbeat.py` |
-| `knowledge-graph` | #7 | 8 | 2 | 2 | 4 | 0 | with-workload-cluster (8) | `e2e/registry-center/test_knowledge_graph.py` |
-| `mgmt-frontend` | #8 | 9 | 2 | 4 | 3 | 0 | with-workload-cluster (7), docker-compose (2) | `e2e-frontend/test-registry-center-mgmt.spec.ts` |
-| `semantic-search` | #9 | 6 | 2 | 3 | 1 | 0 | with-workload-cluster (5), docker-compose (1) | `e2e/registry-center/test_semantic_search.py` |
-| `trusted-registration` | #3 | 2 | 1 | 1 | 0 | 0 | with-workload-cluster (2) | Planned identity and signing FIT |
-| `review-lifecycle` | #3 | 1 | 0 | 1 | 0 | 0 | with-workload-cluster (1) | Planned reject, correction, reapproval and deprecation FIT |
-| `integration-api` | #3 | 4 | 0 | 4 | 0 | 0 | with-workload-cluster (4) | Planned independent integration-listener FIT |
-| **Total** | | **55** | **14** | **26** | **15** | **0** | 42 / 13 | 55 cases designed; automation in flight (target 2026-12-05) |
+| `db-adaptation` | #3 | 9 | 2 | 6 | 1 | 9 | with-workload-cluster (5), docker-compose (4) | `e2e/registry-center/test_registry_storage.py` |
+| `third-party-db` | #5 | 6 | 2 | 2 | 2 | 6 | with-workload-cluster (3), docker-compose (3) | `test_registry_storage.py`, `test_registry_vector.py` |
+| `heartbeat` | #6 | 10 | 3 | 3 | 4 | 10 | with-workload-cluster (7), docker-compose (3) | `e2e/registry-center/test_registry_heartbeat.py` |
+| `knowledge-graph` | #7 | 8 | 2 | 2 | 4 | 8 | with-workload-cluster (8) | `e2e/registry-center/test_registry_graph.py` |
+| `mgmt-frontend` | #8 | 9 | 2 | 4 | 3 | 9 | with-workload-cluster (7), docker-compose (2) | `e2e/registry-center/test_registry_management_web.py` |
+| `semantic-search` | #9 | 6 | 2 | 3 | 1 | 6 | with-workload-cluster (5), docker-compose (1) | `test_registry_semantic.py`, `test_registry_publication.py` |
+| `trusted-registration` | #3 | 2 | 1 | 1 | 0 | 2 | with-workload-cluster (2) | `e2e/registry-center/test_registry_trusted_cards.py` |
+| `review-lifecycle` | #3 | 1 | 0 | 1 | 0 | 1 | with-workload-cluster (1) | `e2e/registry-center/test_registry_channels.py` |
+| `integration-api` | #3 | 4 | 0 | 4 | 0 | 4 | with-workload-cluster (4) | `e2e/registry-center/test_registry_channels.py` |
+| `internal-admin` | Local Registry contract | 1 | 0 | 1 | 0 | 1 | with-workload-cluster (1) | `e2e/registry-center/test_registry_internal_admin.py` |
+| **Total** | | **56** | **14** | **27** | **15** | **56** | 43 / 13 | |
 
 Coverage notes:
 
@@ -253,7 +254,7 @@ This plan adds the following variables, which must be synchronized to `e2e/.env.
 | `MILVUS_URI`, `MILVUS_TOKEN` | Milvus target for the vector cases |
 | `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD` | Knowledge-graph backing store |
 | `REGISTRY_KG_OPERATOR_OWNER` | Verified identity allowed to call the graph API (`knowledge_graph.allowed.owners`) |
-| `REGISTRY_HEARTBEAT_PROFILE` | Named detection profile (`interval`/`threshold`/`grace`/`sweep`) applied to the heartbeat environment |
+| `E2E_REGISTRY_HEARTBEAT_PROFILE` | Named detection profile (`interval`/`threshold`/`grace`/`sweep`) applied to the heartbeat environment |
 | `REGISTRY_WEBHOOK_RECEIVER_URL` | Receiver endpoint used by the broadcast cases |
 
 ---
