@@ -23,7 +23,9 @@ Run the lifecycle as a smoke test. Check process readiness using the status endp
 
 ## 4. Test Scenarios and Case Table
 
-[testcases-openan-demo.csv](testcases-openan-demo.csv) contains the live Task-T scenario case and an exception case for unknown scenario IDs. Both map to `e2e/openan-demo/`. Scenario endpoints and response fields are defined in `mockagent/mockagent_engine/routers/scenarios_router.py`.
+[testcases-openan-demo.csv](testcases-openan-demo.csv) contains the live Task-T scenario case and an exception case for unknown scenario IDs, plus three self-contained integration cases added after the first delivery: the recommended single-port gateway mode (scenario-lifecycle-003), orphaned scenario agent reclamation after a console restart (scenario-lifecycle-004) and the registry heartbeat reporting loop (registry-integration-001). The deployment cases map to `e2e/openan-demo/test_demo_scenario_lifecycle.py`; the self-contained cases map to the additional `test_scenario_lifecycle_00[34]_*.py` and `test_registry_integration_001_*.py` modules in the same directory. Scenario endpoints and response fields are defined in `mockagent/mockagent_engine/routers/scenarios_router.py`.
+
+The three self-contained cases need no deployment: a throwaway copy of the mockagent engine (with the live-assurance agents, datasets and scenario assets) is materialized under the pytest tmp directory with dynamic ports, and both the console and the gateway run as child processes of the test session. The engine interpreter is auto-provisioned into a throwaway venv (set `OPENAN_DEMO_PYTHON` to reuse an existing one; `OPENAN_DEMO_REPO` overrides the checkout location). Run them with the orchestration-center repository venv, which already provides the test-side dependencies.
 
 ## 5. Entry, Exit and Evidence
 
