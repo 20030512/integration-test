@@ -114,8 +114,8 @@ Aligned with Framework §10; applicable to this feature:
 
 ### 3.4 Automation Strategy
 
-- The table contains 46 designed cases. Sandbox cases 001–014 are mapped to their merged pytest functions in `e2e/orchestration-center/test_sandbox_verify.py`. The other 32 await integration automation.
-- Distribution: 46 cases, all `Automatable=Yes` (P0 = 5, P1 = 33, P2 = 8).
+- The CSV maps all 47 cases to executable tests in `e2e/orchestration-center/`, including loss of the dispatch owner after the host receives a task.
+- Distribution: 47 cases, all `Automatable=Yes` (P0 = 5, P1 = 34, P2 = 8).
 - `execution_strategy` layering: `smoke` for the five P0 cases (`sandbox-verify-001`, `sandbox-verify-002`, `execution-observation-001`, `workflow-generation-001`, `role-execution-001`), `full` for the other 41.
 - Assertions are deterministic: HTTP status codes, envelope `code`/`status`/`data` fields, report field values (`verdict`, `mode`, `verification_scope`, `route_policy`, `execution_path`, `context_trace`, `stub_interactions`, `static_checks`), PSOP revision payloads, execution-record and timeline field values, BPMN XML structure (parsed, never compared as text), and Host Agent claim/rejection outcomes.
 - Failed cases are archived as issues with the sandbox report JSON (or the SSE transcript), the request payload and backend logs attached.
@@ -169,7 +169,7 @@ Aligned with Framework §10; applicable to this feature:
 | P1 | Main functionality coverage and business negatives of the feature | 100% |
 | P2 | Complex variants and payload-level negatives | >= 80% |
 
-Case distribution and totals (must equal the CSV): **46 cases** (P0 5 / P1 33 / P2 8). Execution strategy: 5 smoke and 41 full. Case types: 31 Functional Test, 15 Exception Test.
+Case distribution and totals (must equal the CSV): **47 cases** (P0 5 / P1 34 / P2 8). Execution strategy: 5 smoke and 42 full. Case types: 31 Functional Test, 16 Exception Test.
 
 ### 5.3 Label Dimensions
 
@@ -177,7 +177,7 @@ Case labels record the feature, environment, actual component dependencies, prio
 
 ### 5.4 Case Table
 
-The 46 cases are carried in [testcases-orchestration-center.csv](testcases-orchestration-center.csv). The latest cases cover unified generation, template import and save, ranked search, stale role confirmation and scoped report ingestion. The CSV contains 14 merged Sandbox automation mappings. The storage and feature configuration cases use the profiles in §6.5.
+The [testcases-orchestration-center.csv](testcases-orchestration-center.csv) table maps all 47 cases to pytest functions. The cases cover unified generation, template import and save, ranked search, stale role confirmation and scoped report ingestion. The storage and feature configuration cases use the profiles in §6.5.
 
 | Topic | Channel under test | Cases | Count |
 |------|------|------|------|
@@ -327,7 +327,7 @@ The component repository defines real PostgreSQL/MySQL storage CI jobs and role,
 
 | Gate | Criteria | Source |
 |------|------|------|
-| TRR entry (into FIT) | All 38 P0/P1 cases in the CSV pass across their assigned profiles, including the five smoke cases. P2 pass rate is at least 80% over the eight P2 rows. Existing unit coverage is preserved, the image deploys and the cases are merged. | Framework §8.1 |
+| TRR entry (into FIT) | All 39 P0/P1 cases in the CSV pass across their assigned profiles, including the five smoke cases. P2 pass rate is at least 80% over the eight P2 rows. Existing unit coverage is preserved, the image deploys and the cases are merged. | Framework §8.1 |
 | FIT exit | Overall pass rate >= 95% over the automatable cases, every failed case archived as an issue with `skip-temporarily`, report reviewed by the Integration Testing WG | Framework §8.2 |
 | SIT exit / release entry | SIT pass rate = 100% with no skips, 7x24h without P0/P1 failures, install/upgrade/rollback passed, no open P0 (P1 only with workarounds) | Framework §8.3 |
 
@@ -339,7 +339,7 @@ Feature-specific exit condition: the five P0 cases listed in §3.4 must pass una
 
 - Severity and SLA per Framework §9.1 (P0: 24h response / fix in the current release; P1: 3 business days; P2: next release).
 - Each failed case is archived as an issue containing the sandbox report JSON (or the SSE transcript), the execution record, the request payload and backend logs.
-- Fix PRs must add a regression case to the matching topic and re-run all cases of this feature (46 this cycle).
+- Fix PRs must add a regression case to the matching topic and re-run all cases of this feature (47 this cycle).
 - A case that fails because the promised behaviour is not implemented yet is recorded as a product gap, not as a case defect.
 
 ---
@@ -350,8 +350,8 @@ Feature-specific exit condition: the five P0 cases listed in §3.4 must pass una
 |------|------|--------|--------|
 | Test plan review approved | 2026-11-25 | Integration Testing WG | This plan merged into `docs/plans/26-winter/` |
 | Case table and plan refresh (v0.4) | 2026-12-01 | Integration Testing WG | 25-case table plus this plan refreshed against `orchestration-center` main `e8d1b6fcf6` |
-| Case writing completed | 2026-12-05 | Integration Testing WG | `testcases-orchestration-center.csv` (46 cases, all `Automatable=Yes`) and the pytest modules under `e2e/orchestration-center/` (cases designed, automation in flight) |
-| TRR review | 2026-12-12 | Integration Testing WG | TRR conclusion (Test Checklist Chapter 1); gate set = the 38 P0/P1 cases defined in §7 |
+| Case writing completed | 2026-12-05 | Integration Testing WG | `testcases-orchestration-center.csv` (47 cases, all `Automatable=Yes`) and the mapped pytest modules under `e2e/orchestration-center/` |
+| TRR review | 2026-12-12 | Integration Testing WG | TRR conclusion (Test Checklist Chapter 1); gate set = the 39 P0/P1 cases defined in §7 |
 | FIT completed / report review | 2026-12-18 | Integration Testing WG | Test report under `docs/reports/26-winter/` |
 
 ---
@@ -378,8 +378,8 @@ Feature-specific exit condition: the five P0 cases listed in §3.4 must pass una
 | Deliverable | Archive Path |
 |--------|---------|
 | Test plan (this document) | `docs/plans/26-winter/orchestration-center-test-plan.md` |
-| Case table CSV (46 designed cases) | `docs/plans/26-winter/testcases-orchestration-center.csv` |
-| Test code (14 merged Sandbox mappings) | `e2e/orchestration-center/` (cases designed, automation in flight, target 2026-12-05) |
+| Case table CSV (47 designed cases) | `docs/plans/26-winter/testcases-orchestration-center.csv` |
+| Test code (47 mapped cases) | `e2e/orchestration-center/` |
 | Test report | `docs/reports/26-winter/` (template: `test-report-template.md`) |
 
 ---

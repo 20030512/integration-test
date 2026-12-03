@@ -9,24 +9,15 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 
-# Test modules import a top-level `utils` package; put this package's root on
-# sys.path and refuse to run when another feature package's utils is imported.
+# Test modules import the orchestration-center support package by name.
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import utils.env as _utils_env
-
-if Path(_utils_env.__file__).resolve().parent != HERE / "utils":
-    raise ImportError(
-        "another feature package's `utils` is already imported; "
-        "run one feature directory per pytest invocation"
-    )
-
-from utils.env import OcConfigError, load_env, oc_config
-from utils.http import HttpError
-from utils.oc import OcClient, OcLoginError
-from utils.psops import unique_suffix
-from utils.registry import RegistryClient, RegistryError
+from oc_support.env import OcConfigError, load_env, oc_config
+from oc_support.http import HttpError
+from oc_support.oc import OcClient, OcLoginError
+from oc_support.psops import unique_suffix
+from oc_support.registry import RegistryClient, RegistryError
 
 LOG_DIR = HERE.parent / "evidence" / "orchestration-center"
 LOG_FILE = LOG_DIR / "test-run.log"
@@ -186,7 +177,7 @@ def pytest_sessionfinish(session):
 # ---- fixtures ---------------------------------------------------------------
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="session")
 def oc_env():
     """Load e2e/.env and expose the typed config; skip when not configured."""
     load_env()
@@ -208,7 +199,7 @@ def oc_client(oc_env):
     try:
         summary = client.login("admin", oc_env.access_password)
     except (OcLoginError, HttpError) as exc:
-        pytest.skip(f"orchestration-center login unavailable: {exc}")
+        pytest.fail(f"orchestration-center login failed: {exc}", pytrace=False)
     log.info("oc login ok (auth_required=%s changed=%s)", summary["auth_required"], summary["changed"])
     return client
 
@@ -216,6 +207,8 @@ def oc_client(oc_env):
 @pytest.fixture(scope="session")
 def registry_client(oc_env):
     """A Registry Center client; card-registering cases need the token."""
+    if not oc_env.registry_base_url:
+        pytest.skip("REGISTRY_CENTER_URL is not set")
     if not oc_env.registry_token:
         pytest.skip("REGISTRY_ACCESS_TOKEN is not set")
     return RegistryClient(
@@ -231,12 +224,12 @@ def external_token(oc_client, oc_env):
     Read-only: minting one account token per session mirrors what a real
     external caller holds. Cases that need it skip when unavailable.
     """
-    from utils.observation import external_psop_token
+    from oc_support.observation import external_psop_token
 
     try:
         token = external_psop_token(oc_client, oc_env)
     except RuntimeError as exc:
-        pytest.skip(f"external token unavailable: {exc}")
+        pytest.fail(f"external authentication failed: {exc}", pytrace=False)
     if not token:
         pytest.skip("no external credential: OPENAN_PSOP_ACCESS_TOKEN is not set "
                     "and ORCH_ACCESS_PASSWORD is needed to mint an account token")
@@ -290,7 +283,7 @@ def model_stub(oc_env):
     on this stub with the Bearer credential the ``api_key_env`` contract
     promises. The stub runs under the pytest interpreter (stdlib only).
     """
-    from utils.drivers import ModelStubDriver
+    from oc_support.drivers import ModelStubDriver
 
     if not oc_env.llm_chat_api_key:
         pytest.skip(
@@ -329,7 +322,7 @@ def technical_pilot(driver_runtime, oc_env):
     to see them. Ports come from ``OC_TECHNICAL_PORT_A/B`` and must match the
     registry fixture's endpoints (18991/18992 on the standard deployment).
     """
-    from utils.drivers import TechnicalPilotDriver
+    from oc_support.drivers import TechnicalPilotDriver
 
     evidence = LOG_DIR / f"technical-pilot-{unique_suffix()}"
     pilot = TechnicalPilotDriver(
@@ -375,7 +368,7 @@ def observation_dual_sources(oc_env):
     for label, token in (("A", oc_env.execution_token_a), ("B", oc_env.execution_token_b)):
         if len(token.encode()) < 32:
             pytest.skip(f"OPENAN_EXECUTION_TOKEN_{label} must be at least 32 bytes")
-    from utils.observation import IngestCredential
+    from oc_support.observation import IngestCredential
 
     return (
         IngestCredential(oc_env.execution_token_a, oc_env.execution_source_a, "host-token-a"),
@@ -385,39 +378,10 @@ def observation_dual_sources(oc_env):
 
 @pytest.fixture
 def empty_registry(registry_client):
-    """Establish the documented empty-agent-store precondition (009/010).
-
-    Saves the currently registered cards, deletes every one of them, and
-    restores the exact saved set in teardown even when the case fails, so the
-    shared FIT environment (including a registered Host Agent) survives.
-    """
-    saved = registry_client.cards()
-    for card in saved:
-        organization, name = registry_client.card_identity(card)
-        res = registry_client.delete_card(organization, name)
-        if res.status not in (200, 201, 204):
-            pytest.fail(f"cannot empty the agent store: DELETE {organization}/{name} -> HTTP {res.status}")
-    remaining = registry_client.cards()
-    assert remaining == [], f"agent store is not empty after cleanup: {remaining!r:.200}"
-    log.info("empty_registry: removed %d cards for the case", len(saved))
-    yield registry_client
-    dirty = []
-    try:
-        if saved:
-            res = registry_client.register_cards(saved)
-            if res.status not in (200, 201):
-                dirty.append(f"restore {len(saved)} cards (HTTP {res.status})")
-        restored = registry_client.cards()
-        if {card.get("name") for card in restored} < {card.get("name") for card in saved}:
-            missing = {card.get("name") for card in saved} - {card.get("name") for card in restored}
-            dirty.append(f"cards not restored: {sorted(missing)}")
-    except (RegistryError, HttpError) as exc:
-        dirty.append(f"restore failed: {exc}")
-    if dirty:
-        _dirty_cleanups.extend(f"{Path(__file__).stem}: {item}" for item in dirty)
-        log.error("empty_registry teardown left the store dirty: %s", dirty)
-    else:
-        log.info("empty_registry: restored %d cards", len(saved))
+    """Require an empty test registry without changing its existing data."""
+    if registry_client.cards():
+        pytest.skip("empty-registry cases require an empty test registry")
+    return registry_client
 
 
 class CleanupPlan:

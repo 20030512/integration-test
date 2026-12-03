@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from utils.http import HttpResult, request
+from oc_support.http import HttpResult, request
 
 INGEST_PATH = "/api/v1/execution-events"
 BATCH_CONTENT_TYPE = "application/cloudevents-batch+json"

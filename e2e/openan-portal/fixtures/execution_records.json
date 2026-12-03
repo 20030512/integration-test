@@ -1,0 +1,445 @@
+{
+  "complete": {
+    "execution_id": "67849c99-777a-4c46-81a3-ef9a570145b9",
+    "psop_id": "fit-portal-complete",
+    "psop_revision": "2b06299f3a8fd064ac691cc187d07cd61bc32a2dfb3844562bee97ce7522e133",
+    "psop_name": "Replay complete",
+    "started_at": "2026-12-01T23:09:51.550669+00:00",
+    "last_received_at": "2026-12-01T23:09:51.553736+00:00",
+    "completed_at": "2026-12-01T23:09:51.550669+00:00",
+    "reported_outcome": "succeeded",
+    "status": "success",
+    "step_count": 1,
+    "event_coverage": "complete",
+    "declared_gaps": 0,
+    "capture_status": null,
+    "projected_through": "8",
+    "observed_through": "8",
+    "last_cursor": "8",
+    "final_psop": {
+      "catalog_version": null,
+      "creator": null,
+      "description": null,
+      "id": "fit-portal-complete",
+      "name": "Replay complete",
+      "related_preflow": null,
+      "source": "graph_editor",
+      "steps": [
+        {
+          "context_from": null,
+          "layer": 0,
+          "name": "Shared complete",
+          "next": [
+            {
+              "condition": "",
+              "step": "endNode"
+            }
+          ],
+          "subtasks": [
+            {
+              "agent": "Shared Worker",
+              "binding": "instance",
+              "binding_group": null,
+              "description": "Inspect access",
+              "role_version": null,
+              "skill": "echo",
+              "task_id": "fb7e6276-cac6-5f3f-823f-b5fd9b3e36a1",
+              "status": "success"
+            },
+            {
+              "agent": "Shared Worker",
+              "binding": "instance",
+              "binding_group": null,
+              "description": "Inspect transport",
+              "role_version": null,
+              "skill": "echo",
+              "task_id": "dfd6df02-d884-523a-870b-3a52fa787cfe",
+              "status": "success"
+            }
+          ],
+          "type": "AllSuccess"
+        }
+      ],
+      "tags": [],
+      "user_intent": null,
+      "revision": "2b06299f3a8fd064ac691cc187d07cd61bc32a2dfb3844562bee97ce7522e133"
+    },
+    "step_history": [
+      {
+        "step_ref": "s0",
+        "started_at": "2026-12-01T23:09:51.550669+00:00",
+        "outcome": "succeeded",
+        "completed_at": "2026-12-01T23:09:51.550669+00:00"
+      }
+    ],
+    "execution_history": [
+      {
+        "attempts": {
+          "1": {
+            "attempt": 1,
+            "outcome": "succeeded",
+            "result": {
+              "summary": "Access threshold 17"
+            },
+            "step_ref": "s0",
+            "task_id": "0b9b3e18-392b-4cf1-8a72-93897f783cc9",
+            "task_ref": "s0/t0"
+          }
+        },
+        "attempt": 1,
+        "outcome": "succeeded",
+        "result": {
+          "summary": "Access threshold 17"
+        },
+        "step_ref": "s0",
+        "task_id": "0b9b3e18-392b-4cf1-8a72-93897f783cc9",
+        "task_ref": "s0/t0"
+      },
+      {
+        "attempts": {
+          "1": {
+            "attempt": 1,
+            "outcome": "succeeded",
+            "result": {
+              "summary": "Transport threshold 42"
+            },
+            "step_ref": "s0",
+            "task_id": "af5f51a8-dc03-4d02-86ef-fe8988491ece",
+            "task_ref": "s0/t1"
+          }
+        },
+        "attempt": 1,
+        "outcome": "succeeded",
+        "result": {
+          "summary": "Transport threshold 42"
+        },
+        "step_ref": "s0",
+        "task_id": "af5f51a8-dc03-4d02-86ef-fe8988491ece",
+        "task_ref": "s0/t1"
+      }
+    ],
+    "projection_anomaly": false,
+    "events": [
+      {
+        "type": "step_start",
+        "data": {
+          "step_ref": "s0",
+          "step": "Shared complete",
+          "status": "running"
+        },
+        "timestamp": 1796166591.550669,
+        "seq": "2"
+      },
+      {
+        "type": "task_request",
+        "data": {
+          "attempt": 1,
+          "step_ref": "s0",
+          "task_id": "0b9b3e18-392b-4cf1-8a72-93897f783cc9",
+          "task_ref": "s0/t0",
+          "step": "Shared complete",
+          "subtask_index": 0,
+          "status": "running"
+        },
+        "timestamp": 1796166591.550669,
+        "seq": "3"
+      },
+      {
+        "type": "task_request",
+        "data": {
+          "attempt": 1,
+          "step_ref": "s0",
+          "task_id": "af5f51a8-dc03-4d02-86ef-fe8988491ece",
+          "task_ref": "s0/t1",
+          "step": "Shared complete",
+          "subtask_index": 1,
+          "status": "running"
+        },
+        "timestamp": 1796166591.550669,
+        "seq": "4"
+      },
+      {
+        "type": "task_response",
+        "data": {
+          "attempt": 1,
+          "outcome": "succeeded",
+          "result": {
+            "summary": "Transport threshold 42"
+          },
+          "step_ref": "s0",
+          "task_id": "af5f51a8-dc03-4d02-86ef-fe8988491ece",
+          "task_ref": "s0/t1",
+          "step": "Shared complete",
+          "subtask_index": 1,
+          "status": "success",
+          "outputs": {}
+        },
+        "timestamp": 1796166591.550669,
+        "seq": "5"
+      },
+      {
+        "type": "task_response",
+        "data": {
+          "attempt": 1,
+          "outcome": "succeeded",
+          "result": {
+            "summary": "Access threshold 17"
+          },
+          "step_ref": "s0",
+          "task_id": "0b9b3e18-392b-4cf1-8a72-93897f783cc9",
+          "task_ref": "s0/t0",
+          "step": "Shared complete",
+          "subtask_index": 0,
+          "status": "success",
+          "outputs": {}
+        },
+        "timestamp": 1796166591.550669,
+        "seq": "6"
+      },
+      {
+        "type": "step_complete",
+        "data": {
+          "outcome": "succeeded",
+          "step_ref": "s0",
+          "step": "Shared complete",
+          "status": "success"
+        },
+        "timestamp": 1796166591.550669,
+        "seq": "7"
+      },
+      {
+        "type": "complete",
+        "data": {
+          "outcome": "succeeded",
+          "status": "success"
+        },
+        "timestamp": 1796166591.550669,
+        "seq": "8"
+      }
+    ],
+    "events_truncated": false
+  },
+  "partial": {
+    "execution_id": "f336b829-8694-4afb-ad78-aef03342db3e",
+    "psop_id": "fit-portal-partial",
+    "psop_revision": "6827e2e8f84594b23ff12991dab19d2975b0e501b0ad7900106995fe8cfbb2d6",
+    "psop_name": "Replay partial",
+    "started_at": "2026-12-01T23:09:51.603313+00:00",
+    "last_received_at": "2026-12-01T23:09:51.605313+00:00",
+    "completed_at": "2026-12-01T23:09:51.603313+00:00",
+    "reported_outcome": "succeeded",
+    "status": "success",
+    "step_count": 1,
+    "event_coverage": "gapped",
+    "declared_gaps": 0,
+    "capture_status": null,
+    "projected_through": "3",
+    "observed_through": "8",
+    "last_cursor": "7",
+    "final_psop": {
+      "catalog_version": null,
+      "creator": null,
+      "description": null,
+      "id": "fit-portal-partial",
+      "name": "Replay partial",
+      "related_preflow": null,
+      "source": "graph_editor",
+      "steps": [
+        {
+          "context_from": null,
+          "layer": 0,
+          "name": "Shared partial",
+          "next": [
+            {
+              "condition": "",
+              "step": "endNode"
+            }
+          ],
+          "subtasks": [
+            {
+              "agent": "Shared Worker",
+              "binding": "instance",
+              "binding_group": null,
+              "description": "Inspect access",
+              "role_version": null,
+              "skill": "echo",
+              "task_id": "147b9dd6-c058-57d7-ad6f-38ed4e39f366",
+              "status": "running"
+            },
+            {
+              "agent": "Shared Worker",
+              "binding": "instance",
+              "binding_group": null,
+              "description": "Inspect transport",
+              "role_version": null,
+              "skill": "echo",
+              "task_id": "17c4166c-4401-5956-ba5d-f02af828f8ce"
+            }
+          ],
+          "type": "AllSuccess"
+        }
+      ],
+      "tags": [],
+      "user_intent": null,
+      "revision": "6827e2e8f84594b23ff12991dab19d2975b0e501b0ad7900106995fe8cfbb2d6"
+    },
+    "step_history": [
+      {
+        "step_ref": "s0",
+        "started_at": "2026-12-01T23:09:51.603313+00:00"
+      }
+    ],
+    "execution_history": [
+      {
+        "attempts": {
+          "1": {
+            "attempt": 1,
+            "step_ref": "s0",
+            "task_id": "f4eb4546-33cd-4dbc-bd75-137f5a292dbd",
+            "task_ref": "s0/t0"
+          }
+        },
+        "attempt": 1,
+        "step_ref": "s0",
+        "task_id": "f4eb4546-33cd-4dbc-bd75-137f5a292dbd",
+        "task_ref": "s0/t0"
+      }
+    ],
+    "projection_anomaly": false,
+    "events": [
+      {
+        "type": "step_start",
+        "data": {
+          "step_ref": "s0",
+          "step": "Shared partial",
+          "status": "running"
+        },
+        "timestamp": 1796166591.603313,
+        "seq": "2"
+      },
+      {
+        "type": "task_request",
+        "data": {
+          "attempt": 1,
+          "step_ref": "s0",
+          "task_id": "f4eb4546-33cd-4dbc-bd75-137f5a292dbd",
+          "task_ref": "s0/t0",
+          "step": "Shared partial",
+          "subtask_index": 0,
+          "status": "running"
+        },
+        "timestamp": 1796166591.603313,
+        "seq": "3"
+      },
+      {
+        "type": "task_response",
+        "data": {
+          "attempt": 1,
+          "outcome": "succeeded",
+          "result": {
+            "summary": "Transport threshold 42"
+          },
+          "step_ref": "s0",
+          "task_id": "74125980-89ff-414a-9b97-4e8c55e84a73",
+          "task_ref": "s0/t1",
+          "step": "Shared partial",
+          "subtask_index": 1,
+          "status": "success",
+          "outputs": {}
+        },
+        "timestamp": 1796166591.603313,
+        "seq": "5"
+      },
+      {
+        "type": "task_response",
+        "data": {
+          "attempt": 1,
+          "outcome": "succeeded",
+          "result": {
+            "summary": "Access threshold 17"
+          },
+          "step_ref": "s0",
+          "task_id": "f4eb4546-33cd-4dbc-bd75-137f5a292dbd",
+          "task_ref": "s0/t0",
+          "step": "Shared partial",
+          "subtask_index": 0,
+          "status": "success",
+          "outputs": {}
+        },
+        "timestamp": 1796166591.603313,
+        "seq": "6"
+      },
+      {
+        "type": "step_complete",
+        "data": {
+          "outcome": "succeeded",
+          "step_ref": "s0",
+          "step": "Shared partial",
+          "status": "success"
+        },
+        "timestamp": 1796166591.603313,
+        "seq": "7"
+      },
+      {
+        "type": "complete",
+        "data": {
+          "outcome": "succeeded",
+          "status": "success"
+        },
+        "timestamp": 1796166591.603313,
+        "seq": "8"
+      }
+    ],
+    "events_truncated": false
+  },
+  "empty": {
+    "execution_id": "8e9d3be5-91dd-4e0f-95ff-da81457eda39",
+    "psop_id": "fit-portal-empty",
+    "psop_name": "Replay empty",
+    "started_at": "2026-12-01T11:00:00+00:00",
+    "completed_at": null,
+    "status": "success",
+    "execution_history": [],
+    "final_psop": {
+      "id": "fit-portal-empty",
+      "name": "Replay empty",
+      "steps": [
+        {
+          "name": "Shared empty",
+          "type": "AllSuccess",
+          "subtasks": [
+            {
+              "agent": "Shared Worker",
+              "skill": "echo",
+              "description": "Inspect access"
+            },
+            {
+              "agent": "Shared Worker",
+              "skill": "echo",
+              "description": "Inspect transport"
+            }
+          ],
+          "next": [
+            {
+              "step": "endNode",
+              "condition": ""
+            }
+          ]
+        }
+      ]
+    },
+    "events": [],
+    "error": null,
+    "catalog_version": null,
+    "config_version": null,
+    "policy_version": null,
+    "execution_scope": null,
+    "bindings": null,
+    "card_fingerprints": null,
+    "resolution_snapshot": null,
+    "template_fingerprint": null,
+    "snapshot_fingerprint": null,
+    "confirm_fingerprint": null,
+    "overrides_applied": null
+  }
+}

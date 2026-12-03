@@ -18,8 +18,8 @@ from uuid import uuid4
 
 import pytest
 
-from utils.drivers import HostDriver, driver_env, free_port
-from utils.psops import host_card, host_owned_selfloop_psop, unique_workflow_id
+from oc_support.drivers import HostDriver, driver_env, free_port
+from oc_support.psops import host_card, host_owned_selfloop_psop, unique_workflow_id
 
 pytestmark = [
     getattr(pytest.mark, "orchestration-center"),

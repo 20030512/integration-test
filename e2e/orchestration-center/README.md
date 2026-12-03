@@ -63,7 +63,7 @@ All 33 cases of the 26-winter table are automated here (P0 5 / P1 20 / P2 8 — 
 
 | File | Covered case IDs | Responsibility |
 | --- | --- | --- |
-| `test_sandbox_verify.py` | sandbox-verify-001 … 015 | The 15 sandbox dry-run FIT cases; shared flows in `utils/` |
+| `test_sandbox_verify.py` | sandbox-verify-001 … 015 | The 15 sandbox dry-run FIT cases; shared flows in `oc_support/` |
 | `test_execution_observation.py` | execution-observation-001 … 004 | Host-reported runs, ingest negatives, cursor/SSE replay, dual-source scoping |
 | `test_psop_revision.py` | psop-revision-001 | Frozen PSOP revisions over the external PSOP API |
 | `test_dispatch_proof.py` | dispatch-proof-001/002 | Signed center-to-host dispatch, replay/snapshot rejection, host routing |
@@ -72,6 +72,7 @@ All 33 cases of the 26-winter table are automated here (P0 5 / P1 20 / P2 8 — 
 | `test_role_catalog.py` | role-catalog-001 | SPG role-catalog read path and version pinning |
 | `test_workflow_query.py` | workflow-query-001/002 | Stable workflow listing pagination; ranked external search |
 | `test_workflow_generation.py` | workflow-generation-001/002 | Unified generation (3 sources, refusal paths) with the deterministic model stub |
+| `test_workflow_generation_profiles.py` | Isolated generation and API variants, storage restart | Real center, live SDK and deterministic model |
 | `test_workflow_template.py` | workflow-template-001 | Template library import/edit/save and source immutability |
 | `test_api_channel.py` | api-channel-001/002 | External authoring forms, dual reads, PDF import; retrieval, select-and-execute, intent-only dispatch |
 | `test_role_execution.py` | role-execution-001 | Preview / stale-fingerprint refusal / confirmed role dispatch through the pilot Host |
@@ -87,7 +88,7 @@ e2e/orchestration-center/
 │   ├── models-stub.yaml    #   LLM_CONFIG_FILE model table pointing at the chat stub (openai_compatible,
 │   │                       #     api_key_env LLM_CHAT_API_KEY, url http://127.0.0.1:18993)
 │   └── role-registry-e2e.json  #   role_registry_path served to the center: technical-a/b endpoints + skills
-├── utils/
+├── oc_support/
 │   ├── __init__.py
 │   ├── env.py              # e2e/.env loading + typed accessors (extended for both rounds)
 │   ├── http.py             # curl subprocess HTTP client (+ request_multipart for uploads; used for every call)
@@ -123,12 +124,12 @@ Each test function's docstring first line carries the stripped case ID (e.g. `FI
 
 All fixtures are generated at runtime and deleted by each case's cleanup step — no fixture is committed with real credentials.
 
-1. **OC session** (`oc_client`, session-scoped, read-only): unchanged from the previous round — `POST /rest/v1/orchestrate/auth/login` with `admin` + `ORCH_ACCESS_PASSWORD`, three deployment modes handled (auth disabled, session cookie → Bearer, first-boot forced password change).
+1. **OC session** (`oc_client`, session-scoped): `POST /rest/v1/orchestrate/auth/login` with `admin` + `ORCH_ACCESS_PASSWORD`. Use a prepared test account. Once the endpoint and credentials are configured, login errors fail tests.
 2. **External account token** (`external_token`, session-scoped, read-only): `POST /api/v1/auth/token` with `admin` + `ORCH_ACCESS_PASSWORD` → `access_token` (the user-mode external credential; also the ingest fallback credential). Falls back to `OPENAN_PSOP_ACCESS_TOKEN` when the center runs `external.auth.mode=bearer`.
 3. **Ingest credential** (`ingest_credential`, session-scoped, read-only): resolves the CloudEvents-reporting identity — `OPENAN_EXECUTION_TOKEN` + `OPENAN_EXECUTION_SOURCE` when the environment provisions a host entry (`OPENAN_EXECUTION_HOSTS` on the center), otherwise the account token + the `execution_reporting_source` returned by `GET /api/v1/orchestrate/psop/{id}` (user-mode identity URN). Cases skip with an actionable reason when neither path is available.
-4. **AgentCard fixtures** (`utils/psops.py`): unchanged sandbox cards `agent-a`/`agent-b`, plus the host driver cards for the dispatch cases (name `e2e-host-a` / `e2e-host-b`, JSONRPC interface on the driver's loopback port, no security schemes — the center dispatches them without credentials).
+4. **AgentCard fixtures** (`oc_support/psops.py`): unchanged sandbox cards `agent-a`/`agent-b`, plus the host driver cards for the dispatch cases (name `e2e-host-a` / `e2e-host-b`, JSONRPC interface on the driver's loopback port, no security schemes — the center dispatches them without credentials).
 5. **PSOP fixtures**: the previous round's set, plus: a two-conditional-branch PSOP for BPMN (branch point → one exclusiveGateway), a role-bound PSOP (subtask `binding=role` + `role_version`, PSOP `catalog_version=spg-v1`), a remote-step + SelfLoop-merge PSOP for the observation smoke case, host-owned single SelfLoop PSOPs for the dispatch cases, and a five-workflow set for pagination.
-6. **CloudEvents fixtures** (`utils/observation.py`): batch builders following the verified contract — `execution.started` (seq "1", `psop_id` + 64-hex `psop_revision`), `step.started/finished` (`step_ref` `s0`), `task.started/finished` (`task_ref` `s0/t0`, UUID `task_id`, `attempt 1`), `execution.finished` (`outcome succeeded`); ISO-8601 UTC times, `source`/`subject` bound to the resolved ingest credential.
+6. **CloudEvents fixtures** (`oc_support/observation.py`): batch builders following the verified contract — `execution.started` (seq "1", `psop_id` + 64-hex `psop_revision`), `step.started/finished` (`step_ref` `s0`), `task.started/finished` (`task_ref` `s0/t0`, UUID `task_id`, `attempt 1`), `execution.finished` (`outcome succeeded`); ISO-8601 UTC times, `source`/`subject` bound to the resolved ingest credential.
 7. **Driver fixtures**: `drivers/sdk_runner.py` writes a JSON result (execution_id, loaded revision, bound reporting source, delivery outcome, stub invocation log); `drivers/host_server.py` serves A2A on `<port>` plus introspection routes (`GET /__e2e/health`, `GET /__e2e/records`, `POST /__e2e/shutdown`) and records every raw A2A request, verified dispatch id, claim outcome, task invocation and error task event. Batch A extends it with `--role-execution-mode/--deployment-environment` (the HostAgentConfig pilot shaping for the role chain) and the host-side PSOP self-check reads `OPENAN_PSOP_ACCESS_TOKEN` as the Bearer for the center's account token.
 8. **`empty_registry` fixture** (sandbox 009/010): unchanged — saves the registered cards, establishes the empty store, restores the exact set in teardown.
 9. **Model stub** (`model_stub`, session-scoped, batch A): `drivers/model_stub.py` as a stdlib `http.server` subprocess on `OC_MODEL_STUB_PORT` (fixed 18993 to match `fixtures/models-stub.yaml`). It answers the openai-compatible chat wire (`{"model","messages"}` → `choices[0].message.content`), enforces the `LLM_CHAT_API_KEY` Bearer (rejections counted), and routes by prompt prefix: the generation prompt (`## Available capabilities` JSON list where each skill's `skill` field is the sN token and `name` the human label) gets a two-step AllSuccess draft whose task agent/skill resolve from the `capability:<skill name>` marker in the intent text (fallback: the first two tokens; `invalid-skill-binding` marker → the bogus `s-bogus-token` INVALID_ROLE_SKILL fixture); the retrieval prompt (`## Available PSOP Workflows`) gets a fenced JSON name array ranked by the name's first occurrence in the intent. `GET /__e2e/records` exposes the per-route call counters and every prompt, so the cases assert "the generator really called the model" and "retried exactly once" instead of trusting the response alone.
@@ -192,7 +193,7 @@ OPENAN_EXECUTION_SOURCE_B=
 | Variable | Purpose | Default behavior |
 | --- | --- | --- |
 | `ORCHESTRATION_CENTER_URL` | OC base URL for every internal-API step | Cases skip (`ORCHESTRATION_CENTER_URL is not set`) |
-| `ORCH_ACCESS_PASSWORD` | Admin password for login and the external account token | Login failure skips the suite with the server's message |
+| `ORCH_ACCESS_PASSWORD` | Admin password for login and the external account token | Configured login failures fail the test |
 | `REGISTRY_CENTER_URL` | Registry base URL for AgentCard register/list/delete | Cases skip |
 | `REGISTRY_ACCESS_TOKEN` | Bearer token for `/rest/v1/registry-center/*` | Card-registering cases skip |
 | `REGISTRY_VERIFY_TLS` | TLS toggle for the registry client | `false` |
@@ -272,7 +273,7 @@ pytest orchestration-center/ -k execution_observation_001          # single case
 pytest orchestration-center/ -m "P0 or P1"                          # priority filter
 ```
 
-Serial execution only: no `pytest-xdist` (cases mutate shared state — the registry card set — and the empty-registry cases rely on it). Minimal validation before delivery: `pytest orchestration-center/ --collect-only -q` (all 33 cases discovered).
+Serial execution only: no `pytest-xdist` (cases mutate shared state — the registry card set — and the empty-registry cases require a dedicated empty deployment). Minimal validation before delivery: `pytest orchestration-center/ --collect-only -q`.
 
 ## Labels
 
@@ -291,10 +292,10 @@ Every case carries (strict markers, registered in `conftest.py`):
 ## Known limitations
 
 1. **Environment-provided services**: the package assumes a deployed, mutually configured OC + registry pair; it skips with an explicit reason when the URLs/tokens are unset.
-2. **Shared registry state**: unchanged from the previous round — serial execution only; the empty-registry cases save and restore the pre-existing card set.
+2. **Shared registry state**: unchanged from the previous round — serial execution only; the empty-registry cases read only, using a pre-provisioned empty registry.
 3. **Driver runtime**: observation-001 and the dispatch cases need `OC_DRIVER_PYTHON` + `OC_REPO_PATH` (a local orchestration-center checkout with `workflow_engine` ≥ 0.1.2 importable). On an environment that only exposes remote HTTP endpoints the driver cases skip with an actionable reason. The dispatch cases additionally require the center to run the same `OPENAN_CENTER_DISPATCH_KEY`.
 4. **Ingest credential**: host-token mode requires the center's `OPENAN_EXECUTION_HOSTS` to list the test's `OPENAN_EXECUTION_SOURCE`; user-mode (the default) needs only the admin password. Bearer-mode centers without `OPENAN_EXECUTION_HOSTS` cannot ingest (observation disabled) — those cases skip.
-5. **First-boot admin password**: unchanged (rotation to `<ORCH_ACCESS_PASSWORD>1aA!` on forced change).
+5. **First-boot admin password**: configure a usable fixture account before starting E2E. The suite does not change it.
 6. **Registry TLS**: unchanged (`REGISTRY_VERIFY_TLS=false` default for self-signed deployments).
 7. **Sandbox server-side timeouts**: unchanged (60 s run budget, 180 s poll budget).
 8. **Solution-package filesystem access**: the disposable fixture must be placed in the center's `solution_packages` directory; remote/K8s-only test hosts skip the case. The exact 19/20 counts additionally require the center's data root to be at its seeded baseline (asserted against the pre-case snapshot; deviations surface as failures with the observed baseline).

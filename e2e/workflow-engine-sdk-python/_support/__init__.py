@@ -1,0 +1,5 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+"""Shared helpers for the workflow-engine-sdk FIT suite."""

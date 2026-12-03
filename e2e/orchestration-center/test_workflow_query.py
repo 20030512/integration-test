@@ -15,7 +15,7 @@ the case is cleanup.
 
 import pytest
 
-from utils.psops import one_step_psop, pagination_psops, unique_suffix
+from oc_support.psops import one_step_psop, pagination_psops, unique_suffix
 
 pytestmark = [
     getattr(pytest.mark, "orchestration-center"),

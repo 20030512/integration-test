@@ -15,7 +15,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from utils.http import HttpResult, request
+from oc_support.http import HttpResult, request
 
 DRIVERS_DIR = Path(__file__).resolve().parent.parent / "drivers"
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
