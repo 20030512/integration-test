@@ -119,7 +119,7 @@ The module under test is the SDK only. `mockagent`, `registry-center`, and `orch
 
 ### 3.4 Automation Strategy
 
-- All 38 FIT rows are designed and automatable (30 P0/P1, 8 P2). The 35 Python cases and three Java host cases await integration automation.
+- All 38 FIT rows are designed and automatable (30 P0/P1, 8 P2). The CSV maps 19 Python cases and one Java case to executable tests. The remaining 16 Python and two Java cases await implementation.
 - Use pytest with pytest-asyncio for Python and a JDK 17/Maven harness for Java host FIT. The three parity cases remain in the DFX/DFC table.
 - `execution` label layering: `smoke` (9 rows, the P0 core path, PR gate) / `full` (29 rows, daily); the DFX/DFC table adds one `smoke` (P0 parity) and two `full` rows.
 - Failure archive: event stream, SDK protocol log (only when `WORKFLOW_ENGINE_PROTOCOL_LOGGING=true`), mockagent access log, and the compose service logs of the failing service.
@@ -138,7 +138,7 @@ The [shared FIT table](testcases-workflow-engine-sdk.csv) identifies Java rows b
 | `FIT-workflow-engine-sdk-java-host-execution-002` (P1) | Complete business execution while reporting is unavailable, deliver the pending report after recovery, then check cancellation in a separate run. |
 | `FIT-workflow-engine-sdk-java-host-execution-003` (P1) | In one SDK run, dispatch both ready branches over Task-T and verify that exactly one local aggregation consumes both replies even when they finish out of order. |
 
-The Java FIT rows are designed. Their `Automated Test` fields are filled when the integration harness lands.
+`java-host-execution-001` maps to the JUnit harness in `e2e/workflow-engine-sdk-java/`. Fault recovery and parallel branch joining remain planned.
 
 
 | Scenario ID | Scenario Description | Components | Priority | Notes |
@@ -275,7 +275,7 @@ The suite reuses `e2e/.env.template` (`REGISTRY_CENTER_URL`, `REGISTRY_CA_CERT`,
 |------|------|--------|--------|
 | Test plan review approved | 2026-11-25 | Integration Testing WG | This plan merged into `docs/plans/26-winter/` |
 | Case table and plan refresh to SDK 0.1.2 | 2026-12-01 | Integration Testing WG | This plan v0.4, `testcases-workflow-engine-sdk.csv` (35 rows) and `testcases-workflow-engine-sdk-dfx.csv` (3 DFX/DFC rows) |
-| Case writing and automation completed | 2026-12-05 | Integration Testing WG | `testcases-workflow-engine-sdk.csv` + automation in `e2e/workflow-engine-sdk/` (local draft 16/28 pre-refresh rows at refresh time) |
+| Case writing and automation completed | 2026-12-05 | Integration Testing WG | `testcases-workflow-engine-sdk.csv` + automation in `e2e/workflow-engine-sdk-python/` and `e2e/workflow-engine-sdk-java/` |
 | TRR review | 2026-12-12 | Integration Testing WG | TRR conclusion (Test Checklist Chapter 1) |
 | FIT completed / report review | 2026-12-18 | Integration Testing WG | Test report in `docs/reports/26-winter/` |
 
@@ -303,7 +303,7 @@ The suite reuses `e2e/.env.template` (`REGISTRY_CENTER_URL`, `REGISTRY_CA_CERT`,
 | Test plan (this document) | `docs/plans/26-winter/workflow-engine-sdk-test-plan.md` |
 | FIT case table CSV | `docs/plans/26-winter/testcases-workflow-engine-sdk.csv` (38 rows, 16 columns) |
 | DFX/DFC case table CSV | `docs/plans/26-winter/testcases-workflow-engine-sdk-dfx.csv` (3 rows, same 16 columns, `language_profile=java`) |
-| Test code | `e2e/workflow-engine-sdk/` (automation in progress, target 2026-12-05) |
+| Test code | `e2e/workflow-engine-sdk-python/` and `e2e/workflow-engine-sdk-java/` |
 | Test report | `docs/reports/26-winter/` (template: [test-report-template.md](../../templates/test-report-template.md)) |
 
 ---
@@ -315,12 +315,12 @@ The three Java/Python compatibility cases are recorded in [testcases-workflow-en
 | Case ID | Type | Priority | Scenario | Primary evidence |
 |---|---|---|---|---|
 | `DFX-workflow-engine-sdk-compatibility-001` | DFC | P0 | Java execution reporting is isomorphic to Python: same CloudEvents vocabulary, seq and lifecycle, center ingest idempotency, non-retryable conflicts set aside once, matching spool layout when both SDKs use the same environment variables | `CenterExecutionReporting.java`, `ExecutionReporter.java`, `EventSpool.java`, `ObservationSink.java`, `ExecutePsop.java#L581-L592` |
-| `DFX-workflow-engine-sdk-compatibility-002` | DFC | P1 | Java declared-host selection plus the center-driven demo: top-10 candidates, skipping another host's definition with `PSOP_SKIPPED`, `SpringSpnDemo` end to end | `Workflow.java#L100-L132`, `WorkbenchOrchestrator.java#L83,L485-L515`, `SpringSpnDemoE2ETest.java` |
+| `DFX-workflow-engine-sdk-compatibility-002` | DFC | P1 | Java declared-host selection plus the center-driven demo: top-10 ranking, another host and a generic candidate, and a reported run through the actual Workbench sample | `Workflow.java#L100-L132`, `WorkbenchOrchestrator.java#L83,L485-L515`, `SpringSpnDemoE2ETest.java` |
 | `DFX-workflow-engine-sdk-compatibility-003` | DFC | P1 | Cross-language contract difference table: history key names, `task_response.success/status`, invalid-DAG wording, event vocabulary and the cancellation state | `WorkflowExecutor.java#L809-L928`, `TaskStatus.java#L28-L29`, Python `executor.py#L286-L309` |
 
-Every row pins the Java source revision `79be18b18f`, `Automatable=Yes`, `Dev Owner=Workflow Engine WG` and `Test Owner=Integration Testing WG`. All three rows carry `dfx_type:DFC`. Observability SDK integration (`dfx_type:DFT`) is deferred by scope decision, not because it is untestable: the Java SDK pins the published `net.openan:observability-sdk:0.0.1-rc.1` artifact, while the observability component is still under development (the Python and TypeScript observability SDKs publish no package yet). The DFT case will be added to this table when the Observability WG schedules the integration (tracking: integration-test#20, integration-test#13); DFX coverage for this table is therefore DFC-only and this gap is recorded here explicitly.
+Every row uses the selected Java source revision and sets `Automatable=Yes`, `Dev Owner=Workflow Engine WG` and `Test Owner=Integration Testing WG`. All three rows carry `dfx_type:DFC`. Observability SDK integration (`dfx_type:DFT`) is deferred by scope decision, not because it is untestable: the Java SDK pins the published `net.openan:observability-sdk:0.0.1-rc.1` artifact, while the observability component is still under development (the Python and TypeScript observability SDKs publish no package yet). The DFT case will be added to this table when the Observability WG schedules the integration (tracking: integration-test#20, integration-test#13); DFX coverage for this table is therefore DFC-only and this gap is recorded here explicitly.
 
-The Java harness for this table lands in the SDK repository (`workflow-engine-sdk-java`) under `src/test/java` and follows the skill's Java profile: integration flows are `<Flow>IT` classes, contract checks are `<Protocol>ContractTest` classes, methods are `should_<expected>_<when_condition>`, and each case ID is written in `@DisplayName` without brackets (`skills/e2e-test-code-gen/references/java.md:15-30`). It is not added to `e2e/workflow-engine-sdk/`. `compatibility-003` owns the divergence evidence in §10 and Appendix B items 3-4, so that evidence now has an executable owner instead of a promise.
+The three DFC cases map to the Maven harness in `e2e/workflow-engine-sdk-java/`. The harness uses the current Java SDK and samples from the same source revision and runs Python with the interpreter supplied by `E2E_DFX_PYTHON`. See the suite README for the Center ranking and reporting profiles.
 
 ---
 

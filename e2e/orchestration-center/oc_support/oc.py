@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from urllib.parse import quote
 
-from utils.http import HttpResult, request, request_multipart
+from oc_support.http import HttpResult, request, request_multipart
 
 API = "/rest/v1/orchestrate"
 # Server-side defaults (sandbox_api.py); the poll budget is 3x the run timeout
@@ -41,13 +41,7 @@ class OcClient:
     # ---- auth ------------------------------------------------------------
 
     def login(self, username: str, password: str) -> dict:
-        """Log in and keep the session token for later Bearer requests.
-
-        Handles the documented deployments: auth disabled (no token needed),
-        a plain session, and the first-boot forced password change flagged by
-        ``data.must_change_password`` (rotate to ``<password>1aA!`` and log
-        in again, mirroring openan-installation's ``oc_auth`` flow).
-        """
+        """Log in using a test account whose password is already configured."""
         res = self._login_call(username, password)
         if res.status != 200:
             raise OcLoginError(f"login failed: HTTP {res.status} {res.body[:200]}")
@@ -58,22 +52,9 @@ class OcClient:
         self.token = self._session_token(res)
         if not self.token:
             raise OcLoginError("login returned auth_required=true without a session_token cookie")
-        changed = False
         if data.get("must_change_password"):
-            new_password = password + "1aA!"
-            change = self.request("POST", f"{API}/auth/change-password", json_body={
-                "old_password": password, "new_password": new_password,
-            })
-            if change.status != 200:
-                raise OcLoginError(f"forced password change failed: HTTP {change.status} {change.body[:200]}")
-            res = self._login_call(username, new_password)
-            if res.status != 200:
-                raise OcLoginError(f"re-login after password change failed: HTTP {res.status}")
-            self.token = self._session_token(res)
-            if not self.token:
-                raise OcLoginError("re-login after password change issued no session_token cookie")
-            changed = True
-        return {"auth_required": True, "changed": changed}
+            raise OcLoginError("test account requires a password change before running E2E")
+        return {"auth_required": True, "changed": False}
 
     def _login_call(self, username: str, password: str) -> HttpResult:
         return self.request("POST", f"{API}/auth/login",

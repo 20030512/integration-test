@@ -23,8 +23,8 @@ from pathlib import Path
 
 import pytest
 
-from utils.drivers import HostDriver, driver_env, free_port
-from utils.psops import host_card, host_owned_selfloop_psop, unique_workflow_id
+from oc_support.drivers import HostDriver, driver_env, free_port
+from oc_support.psops import host_card, host_owned_selfloop_psop, unique_workflow_id
 
 pytestmark = [
     getattr(pytest.mark, "orchestration-center"),
@@ -159,7 +159,7 @@ def test_api_channel_001_authoring_readback_and_pdf_import(
 
     # Precondition: the fixture agent card is registered; the active id set
     # is captured for the final comparison.
-    from utils.psops import make_card
+    from oc_support.psops import make_card
     card = make_card(agent_name, agent_skill)
     _register_cards(registry_client, cleanup, card)
     ids_before = _workflow_ids(oc_client)

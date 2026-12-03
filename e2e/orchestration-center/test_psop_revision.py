@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from utils.psops import unique_workflow_id
+from oc_support.psops import unique_workflow_id
 
 pytestmark = [
     getattr(pytest.mark, "orchestration-center"),

@@ -24,8 +24,8 @@ from pathlib import Path
 
 import pytest
 
-from utils.drivers import HostDriver, driver_env, free_port
-from utils.psops import (
+from oc_support.drivers import HostDriver, driver_env, free_port
+from oc_support.psops import (
     ORGANIZATION,
     ROLE_SCOPE,
     TECHNICAL_AGENT_A,

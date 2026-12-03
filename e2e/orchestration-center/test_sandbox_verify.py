@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-from utils.psops import (
+from oc_support.psops import (
     EMPTY_PROBE_NAME,
     EMPTY_PROBE_ORG,
     agent_scoped_template,
@@ -81,10 +81,8 @@ def _deregister_card_best_effort(registry, card):
 def _register_cards(registry, cleanup, *cards):
     """Register the case's cards; the failure-path plan deregisters them LIFO."""
     for card in cards:
-        # Idempotent against a dirty previous run: drop a leftover first.
-        registry.delete_card(card["provider"]["organization"], card["name"])
         res = registry.register_cards([card])
-        assert res.status in (200, 201), (
+        assert res.status == 201, (
             f"register {card['name']}: HTTP {res.status} {res.body[:300]}")
         cleanup.add(f"deregister {card['name']}", _deregister_card_best_effort, registry, card)
 
@@ -746,7 +744,7 @@ def test_sandbox_verify_015_role_bound_psop_rejected(oc_client, registry_client,
     ROLE_SANDBOX_NOT_SUPPORTED before a session is queued, before any stub is
     generated and before the registry is consulted.
     """
-    from utils.psops import role_bound_psop
+    from oc_support.psops import role_bound_psop
 
     role_id, role_skill, role_version = _catalog_role_fixture(oc_client)
     card_a = make_card("agent-a", "skill-a")

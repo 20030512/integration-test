@@ -14,7 +14,7 @@ from urllib.parse import unquote
 import pytest
 from xml.etree import ElementTree as ET
 
-from utils.psops import branching_bpmn_psop, unique_workflow_id
+from oc_support.psops import branching_bpmn_psop, unique_workflow_id
 
 pytestmark = [
     getattr(pytest.mark, "orchestration-center"),

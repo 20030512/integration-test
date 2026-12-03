@@ -122,7 +122,7 @@ Aligned with Framework §10; applicable to this feature:
 
 ### 3.4 Automation Strategy
 
-- All 40 cases are designed and automatable (`Automatable=Yes`, `language_profile:js`); automation is still in flight — `e2e-frontend/openan-portal/` carries only `.gitkeep` at this revision, so the CSV `Automated Test` column is intentionally empty and no "already automated" claim is made. UI automation lands in `e2e-frontend/openan-portal/` (target 2026-12-04 per §9).
+- All 41 cases map to Python Playwright tests in `e2e/openan-portal/`. The live SDK replay uses the actual Center history response and verifies the frozen graph after the PSOP is edited.
 - Code location: `e2e-frontend/openan-portal/` with one spec per topic — `test-portal-shell.spec.ts`, `test-subapp-mount.spec.ts`, `test-plugin-registry.spec.ts`; helpers (API fixture client, login, plugin-manifest reader) under `e2e-frontend/openan-portal/fixtures/`.
 - `execution` label layering: `smoke` (9 cases, PR gate) / `full` (31 cases, Daily) — every P0 core acceptance case uses `smoke`; the two P0 failure-isolation cases (`subapp-mount-007`, `plugin-registry-007`), the 60 s deadline case (`plugin-registry-012`) and ordinary UI P1/P2 use `full`, while the cheap API gates (`plugin-registry-013`, `subapp-mount-013`) stay in `smoke`.
 - Labels per case: `feature=openan-portal`, `environment=with-workload-cluster`, `components` (from `Component Deps`), `priority`, `execution`. Any temporary skip must reference an issue.
@@ -159,7 +159,7 @@ Aligned with Framework §10; applicable to this feature:
 | Priority | Definition | Pass Rate Requirement |
 |--------|------|-----------|
 | P0 | Blocks the portal entry or the core mounted-sub-app path (9 cases) | 100% (TRR entry and release gate) |
-| P1 | Major shell capability or sub-app navigation impaired, workaround exists (23 cases) | 100% |
+| P1 | Major shell capability or sub-app navigation impaired, workaround exists (24 cases) | 100% |
 | P2 | General scenarios and business negatives (8 cases) | ≥80% |
 
 ### 5.3 Label Dimensions
@@ -168,7 +168,7 @@ Every case must carry the full set of labels in code: `feature=openan-portal`, `
 
 ### 5.4 Case Table
 
-Cases are carried in the 16-column CSV archived in the same directory: [`testcases-openan-portal.csv`](testcases-openan-portal.csv) — **40 cases** total: `portal-shell` 9, `subapp-mount` 13, `plugin-registry` 15, `execution-replay` 1 and `execution-statistics` 2; priority split P0 9 / P1 23 / P2 8; case-type split Functional 30 / Exception 10. The runtime navigation baseline for every navigation assertion is **5 flat + 3 group buttons / 10 menu leaves / 8 buttons** (`openan-portal@b30ab74905`, 2026-12-01): a case derives the button/leaf set from the enabled manifests and re-baselines the expected numbers only when a manifest changes, so a stale flat count cannot silently pass. P0/P1 rows all carry the tracking issue link for requirement traceability; the five navigation cases rewritten in v0.3 and the new navigation cases repeat the baseline at the end of their `Notes`. Every row ends with a cleanup step that also asserts the restored state (session cleared, fixture AgentCard deleted and re-queried as 404, plugin re-enabled, interception removed).
+Cases are carried in the 16-column CSV archived in the same directory: [`testcases-openan-portal.csv`](testcases-openan-portal.csv) — **41 cases** total: `portal-shell` 9, `subapp-mount` 13, `plugin-registry` 15, `execution-replay` 2 and `execution-statistics` 2; priority split P0 9 / P1 24 / P2 8; case-type split Functional 31 / Exception 10. The runtime navigation baseline for every navigation assertion is **5 flat + 3 group buttons / 10 menu leaves / 8 buttons** (`openan-portal@b30ab74905`, 2026-12-01): a case derives the button/leaf set from the enabled manifests and re-baselines the expected numbers only when a manifest changes, so a stale flat count cannot silently pass. P0/P1 rows all carry the tracking issue link for requirement traceability; the five navigation cases rewritten in v0.3 and the new navigation cases repeat the baseline at the end of their `Notes`. Every row ends with a cleanup step that also asserts the restored state (session cleared, fixture AgentCard deleted and re-queried as 404, plugin re-enabled, interception removed).
 
 The execution replay fixture uses center-issued details, including final task summaries, stable task attribution and incomplete history. Its gate remains pending the portal adapter. The stopped-status statistics case similarly remains pending a status aggregation fix. Record the portal release that resolves each gap before reporting either case as passed.
 
@@ -298,7 +298,7 @@ Dates are targets for the `26-winter` window and will be confirmed with the Inte
 | Deliverable | Archive Path |
 |--------|---------|
 | Test plan (this document) | `docs/plans/26-winter/openan-portal-test-plan.md` |
-| Case table CSV (40 cases) | `docs/plans/26-winter/testcases-openan-portal.csv` |
+| Case table CSV (41 cases) | `docs/plans/26-winter/testcases-openan-portal.csv` |
 | Test code (Playwright, `language_profile:js`) | `e2e-frontend/openan-portal/` |
 | Test report | `docs/reports/26-winter/` (template: [test-report-template.md](../../templates/test-report-template.md)) |
 

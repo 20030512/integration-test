@@ -89,8 +89,6 @@ def oc_config() -> OcConfig:
     if not base_url:
         raise OcConfigError("ORCHESTRATION_CENTER_URL is not set")
     registry_base_url = _setting("REGISTRY_CENTER_URL")
-    if not registry_base_url:
-        raise OcConfigError("REGISTRY_CENTER_URL is not set")
     return OcConfig(
         base_url=base_url.rstrip("/"),
         # Reuses the pre-existing e2e/.env.template slot (same contract as

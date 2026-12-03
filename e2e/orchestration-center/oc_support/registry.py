@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from urllib.parse import quote, urlencode
 
-from utils.http import HttpResult, request
+from oc_support.http import HttpResult, request
 
 REGISTRY_API = "/rest/v1/registry-center"
 

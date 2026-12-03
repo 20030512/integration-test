@@ -16,13 +16,13 @@ from uuid import uuid4
 
 import pytest
 
-from utils.drivers import driver_env, run_sdk_driver
-from utils.observation import (
+from oc_support.drivers import driver_env, run_sdk_driver
+from oc_support.observation import (
     complete_run_batch,
     post_batch,
     resolve_ingest_credential,
 )
-from utils.psops import linear_psop, make_card, remote_selfloop_psop, unique_workflow_id
+from oc_support.psops import linear_psop, make_card, remote_selfloop_psop, unique_workflow_id
 
 pytestmark = [
     getattr(pytest.mark, "orchestration-center"),
@@ -55,9 +55,8 @@ def _deregister_card_best_effort(registry, card):
 
 def _register_cards(registry, cleanup, *cards):
     for card in cards:
-        registry.delete_card(card["provider"]["organization"], card["name"])
         res = registry.register_cards([card])
-        assert res.status in (200, 201), \
+        assert res.status == 201, \
             f"register {card['name']}: HTTP {res.status} {res.body[:300]}"
         cleanup.add(f"deregister {card['name']}", _deregister_card_best_effort, registry, card)
 

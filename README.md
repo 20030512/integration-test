@@ -49,6 +49,25 @@ cd e2e && pytest <feature>/ -m "not slow"
 
 CI trigger strategy: PR runs `smoke` for affected feature directories; Daily runs the full `full` set + SIT smoke; RC triggers full FIT+SIT and starts the long-duration stability test; pre-release reruns all P0/P1 and SIT on the RC.
 
+Each suite uses the deployment inputs in its runbook. The CSV's `Automated Test`
+column points to implemented cases.
+
+| Suite | Runbook |
+| --- | --- |
+| Registry Center | [e2e/registry-center](e2e/registry-center/README.md) |
+| Orchestration Center | [e2e/orchestration-center](e2e/orchestration-center/README.md) |
+| Workflow Engine SDK Python | [e2e/workflow-engine-sdk-python](e2e/workflow-engine-sdk-python/README.md) |
+| Workflow Engine SDK Java | [e2e/workflow-engine-sdk-java](e2e/workflow-engine-sdk-java/README.md) |
+| OpenAN Portal | [e2e/openan-portal](e2e/openan-portal/README.md) |
+| OpenAN Demo | [e2e/openan-demo](e2e/openan-demo/README.md) |
+
+Run `python -m pytest e2e --collect-only` from the repository root to discover
+the Python suites. The Java suite runs with Maven.
+
+The 26-winter tables map 184 FIT cases and three SDK compatibility cases for
+these suites to executable test functions or JUnit methods. Use the suite
+runbooks for storage, authentication, browser and service profiles.
+
 ## Security Red Lines
 
 - Set OPENAN_EXECUTION_INSTANCE to a stable, distinct name per SDK host process when testing separate queues under OPENAN_EXECUTION_SPOOL. Keep the instance name across restarts to replay pending events.
